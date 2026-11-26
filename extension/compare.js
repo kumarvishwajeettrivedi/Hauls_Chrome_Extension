@@ -1,6 +1,6 @@
 // Best price across stores. Runs in the service worker on a user click: one search page per store, read as data, matched to this product.⁠​‌‌‌​‌‌​​‌‌​‌​​‌​‌‌‌​​‌‌​‌‌​‌​​​​‌‌‌​‌‌‌​‌‌​​​​‌​‌‌​‌​‌​​‌‌​​‌​‌​‌‌​​‌​‌​‌‌‌​‌​​​​‌‌‌​‌​​​‌‌​​​‌​​‌‌​‌​‌​‌‌​​​​‌​​‌‌‌​​‌​​‌‌​​‌‌​​‌‌​​‌​​‌‌​​‌‌​​‌‌​​​‌​⁡
 // Pure parsers/matcher are exported for tests; the fetch layer is cmpFind. Names are prefixed cmp* because importScripts shares one global scope.
-const CMP_TIMEOUT = 6000, CMP_TTL = 15 * 60e3, CMP_KEY = "cmp", CMP_MAX = 200;
+const CMP_TIMEOUT = 6000, CMP_TTL = 2 * 3600e3, CMP_BREAK = 30 * 60e3, CMP_KEY = "cmp", CMP_MAX = 200;
 const cmpEnt = s => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#x2F;/g, "/").replace(/&#x3D;/g, "=").replace(/&reg;|&trade;/g, "");
 const cmpNum = v => { const n = parseFloat(String(v).replace(/[^\d.]/g, "")); return isFinite(n) && n > 0 && n < 1e7 ? n : null; };
 
@@ -76,17 +76,21 @@ function cmpPick(id, cands, refPrice) {
 }
 
 
+// What kind of thing a title names. A "closest listing" of another kind (boxers for a T-shirt) is noise, not help.
+const CMP_KIND = /\b(t-?shirt|shirt|boxer|brief|jeans|trouser|short|kurta|saree|dress|jacket|hoodie|sock|shoe|sneaker|sandal|slipper|watch|earring|necklace|ring|earbud|earphone|headphone|headset|speaker|soundbar|charger|powerbank|power bank|bottle|backpack|bag|laptop|tablet|phone|television|tv)s?\b/g;
+const cmpKinds = t => new Set([...String(t || "").toLowerCase().replace(/(round|crew|polo|v)[ -]?neck|(short|half|full)[ -]?sleeved?s?/g, " ").matchAll(CMP_KIND)].map(m => m[1].replace(/[- ]/g, "").replace(/^(earphone|headset)$/, "headphone").replace(/^sneaker$/, "shoe")));
 // Why the nearest same-brand candidate was rejected, so an empty result is explainable instead of silent.
 function cmpClosest(id, cands, refPrice) {
   let best = null;
   for (const c of cands) {
     if (refPrice && (c.price < refPrice * 0.3 || c.price > refPrice * 4)) continue;
     const r = mtCompare(id.f, c); if (r.verdict || r.conflicts.includes("brand") || !r.conflicts.length) continue;
+    const mine = cmpKinds(id.title0), theirs = cmpKinds(c.title); if (mine.size && theirs.size && ![...mine].some(k => theirs.has(k))) continue;
     const ct = [...mtFacts(c.title, id.brand).tokens].filter(x => x.length > 1 && !x.includes(".")); if (!(id.f.model.length ? id.f.model.some(m => ct.some(x => (x.startsWith(m) || m.startsWith(x)) && Math.abs(x.length - m.length) <= 2)) : id.f.series.filter(x => ct.includes(x)).length >= Math.min(2, id.f.series.length))) continue; // same brand is not enough: share the model (or, with none, the product line), else the row is noise (a sofa for a TV unit, a Galaxy A27 for an M35)
     if (!best || r.conflicts.length < best.r.conflicts.length) best = { c, r };
   }
   if (!best) return null;
-  const k = best.r.conflicts[0], why = /^model/.test(k) ? "different model" : k === "version" ? "different version" : k === "name" ? "different product" : "different " + k;
+  const names = [...new Set(best.r.conflicts.map(k => /^model/.test(k) ? "model" : /^name/.test(k) ? "product" : k.replace(/ \(.*\)$/, "")))], why = names[0] === "generic name" ? "no model name to compare" : "different " + (names.length > 1 ? names.filter(n => n !== "product").slice(0, 3).join(", ") : names[0]); // say everything that differs, not just the first
   return { title: best.c.title, price: best.c.price, url: best.c.url, why };
 }
 
@@ -102,25 +106,59 @@ const cmpLoad = async () => { try { return (await chrome.storage.session.get(CMP
 const cmpSave = async (map, now) => { try { const ks = Object.keys(map).filter(k => now - map[k].at < CMP_TTL).sort((a, b) => map[b].at - map[a].at).slice(0, CMP_MAX); await chrome.storage.session.set({ [CMP_KEY]: Object.fromEntries(ks.map(k => [k, map[k]])) }); } catch {} };
 const CMP_BLOCK = /bm-verify|captcha|access denied|are you a robot|robot check|unusual traffic|pardon our interruption/i;
 
-async function cmpFetch(url, doFetch = fetch) {
+async function cmpFetch(url, doFetch = fetch, credentials = "include") {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), CMP_TIMEOUT);
-  try { const r = await doFetch(url, { credentials: "include", signal: ctl.signal, redirect: "follow" }); if (!r.ok) throw new Error("http " + r.status); if (/captcha|\/blocked/i.test(String(r.url || ""))) throw new Error("blocked"); return await r.text(); } finally { clearTimeout(timer); }
+  try { const r = await doFetch(url, { credentials, signal: ctl.signal, redirect: "follow" }); if (!r.ok) throw new Error("http " + r.status); if (/captcha|\/blocked/i.test(String(r.url || ""))) throw new Error("blocked"); return await r.text(); } finally { clearTimeout(timer); }
 }
-// -> { results: [{store,title,price,url,confidence}], failed: [store], here }
-async function cmpFind({ title, brand, mpn, site, price }, doFetch = fetch, now = Date.now()) {
+// ---- brands' own websites (brands.js). The brand on the page decides which single site is asked.
+const cmpPlain = s => String(s || "").toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
+function cmpBrandOf(brand) {
+  const b = cmpPlain(brand); if (b.length < 2 || typeof BRANDS === "undefined") return null;
+  // The whole name, give or take a word that only says what kind of company it is ("Sleepy Owl Coffee", "Metro Shoes"). A shared beginning is not enough: "Metronaut" is not Metro.
+  const core = s => cmpPlain(String(s || "").toLowerCase().replace(/\b(india|official|store|cosmetics|shoes|footwear|apparel|clothing|audio|lifestyle|brand|coffee)\b/g, " "));
+  return BRANDS.find(x => cmpPlain(x.name) === b) || BRANDS.find(x => core(x.name).length >= 2 && core(x.name) === core(brand)) || null;
+}
+// Shopify's public storefront search: structured JSON, prices in rupees. Sold-out rows are dropped; links must stay on that site.
+function cmpParseShopify(text, host, brand) {
+  let list; try { list = JSON.parse(text).resources.results.products; } catch { return []; }
+  return (Array.isArray(list) ? list : []).map(p => { let url; try { url = new URL(p.url, "https://" + host); } catch { return null; }
+    const price = cmpNum(p.price); return p.available !== false && p.title && price && url.hostname === host && url.protocol === "https:" ? { title: String(p.title), price, url: url.origin + url.pathname, brand, own: true } : null; }).filter(Boolean);
+}
+const cmpShopSearch = (host, q) => `https://${host}/search/suggest.json?q=${encodeURIComponent(q)}&resources%5Btype%5D=product&resources%5Blimit%5D=10`;
+// Other brands of the same kind, to look at directly: links only, never presented as the same product.
+const cmpPeers = entry => typeof BRANDS === "undefined" || !entry ? [] : BRANDS.filter(x => x.cat === entry.cat && x.name !== entry.name).sort((a, b) => b.search - a.search).slice(0, 4).map(x => ({ name: x.name, url: "https://" + x.host }));
+// An automatic run leaves a store alone after it refuses or times out: 30 min, doubling to a day. Pressing the button always asks.
+const cmpBreaks = async () => { try { return (await chrome.storage.session.get("cmpBreak")).cmpBreak || {}; } catch { return {}; } };
+// -> { results: [{store,title,price,url,confidence}], failed: [store], here, official, peers }
+async function cmpFind({ title, brand, mpn, site, price, auto }, doFetch = fetch, now = Date.now(), onStep = null) {
   const id = cmpIdentity(title, brand, mpn), q = id.toks.join(" "); if (!q || (!id.brand && !(id.f.book && id.f.authors.length))) return { results: [], failed: [], here: site }; // no brand (and no book author) = nothing we could confirm: skip the requests
-  const stores = Object.entries(CMP_STORES).filter(([n, sd]) => n !== site && (!sd.applies || sd.applies(title))), results = [], failed = [], near = [], seen = {}, why = {}, cache = await cmpLoad(); let dirty = false;
+  const stores = Object.entries(CMP_STORES).filter(([n, sd]) => n !== site && (!sd.applies || sd.applies(title)));
+  const entry = cmpBrandOf(brand || id.brand), own = entry && cmpPlain(entry.host.replace(/^www\./, "")) !== cmpPlain(String(site).replace(/^www\./, "")); let official = null;
+  if (own) { const link = "https://" + entry.host, allowed = entry.search && await Promise.resolve().then(() => chrome.permissions.contains({ origins: [link + "/*"] })).catch(() => false);
+    official = { name: entry.name, url: link, status: !entry.search ? "link" : allowed ? "checked" : "needs-permission" };
+    if (allowed) { const rest = id.toks.filter(w => cmpPlain(w) !== cmpPlain(entry.name)).join(" ") || q; // on the brand's own site the brand name only narrows the search
+      stores.push([`${entry.name} website`, { search: () => cmpShopSearch(entry.host, rest), parse: body => cmpParseShopify(body, entry.host, entry.name), credentials: "omit", empty: true }]); } }
+  const breaks = await cmpBreaks(), results = [], failed = [], near = [], seen = {}, why = {}, cache = await cmpLoad(); let dirty = false;
+  let done = 0; const step = () => { done++; if (onStep) onStep(done, stores.length); };
   await Promise.all(stores.map(async ([name, s]) => {
+    try {
     const key = name + "|" + q, hit = cache[key];
-    let cands; if (hit && now - hit.at < CMP_TTL) cands = hit.cands; else { try {
-      const html = await cmpFetch(s.search(q), doFetch); cands = s.parse(html);
-      if (!cands.length && (html.length < 3000 || (html.length < 150000 && CMP_BLOCK.test(html)))) throw new Error("blocked"); // an empty or challenge page is a failed store, not "no match"
-      if (cands.length) { cache[key] = { at: now, cands: cands.slice(0, 40) }; dirty = true; } // an empty list is never cached
-    } catch (e) { failed.push(name); why[name] = e && e.name === "AbortError" ? "timeout" : /blocked|http (4|5)\d\d/.test(String(e && e.message)) ? "blocked" : "network"; return; } }
+    const fresh = hit && now - hit.at < CMP_TTL && (auto || !hit.auto); // a run by hand re-asks what only an automatic (cookie-less) run saw
+    if (auto && !fresh && breaks[name] && breaks[name].until > now) { failed.push(name); why[name] = "paused for a while"; return; }
+    let cands; if (fresh) cands = hit.cands; else { try {
+      const html = await cmpFetch(s.search(q), doFetch, auto ? "omit" : s.credentials); cands = s.parse(html); // a search you did not ask for carries no cookies
+      if (!cands.length && !(s.empty && /"products"/.test(html)) && (html.length < 3000 || (html.length < 150000 && CMP_BLOCK.test(html)))) throw new Error("blocked"); // an empty or challenge page is a failed store, not "no match"
+      delete breaks[name];
+      if (cands.length) { cache[key] = { at: now, cands: cands.slice(0, 40), ...(auto ? { auto: 1 } : {}) }; dirty = true; } // an empty list is never cached
+    } catch (e) { failed.push(name); why[name] = e && e.name === "AbortError" ? "timeout" : /blocked|http (4|5)\d\d/.test(String(e && e.message)) ? "blocked" : "network";
+      if (why[name] !== "network") { const n = ((breaks[name] || {}).n || 0) + 1; breaks[name] = { n, until: now + Math.min(864e5, CMP_BREAK * 2 ** (n - 1)) }; } return; } }
     seen[name] = cands.length; const best = cmpPick(id, cands, price); if (best) results.push({ store: name, title: best.title, price: best.price, url: best.url, confidence: best.confidence, checks: mtChecks(id.f, best, id.title0) }); else { const cl = cmpClosest(id, cands, price); if (cl) near.push({ store: name, ...cl }); }
+    } finally { step(); }
   }));
   if (dirty) await cmpSave(cache, now);
+  try { await chrome.storage.session.set({ cmpBreak: breaks }); } catch {}
   results.sort((a, b) => a.price - b.price);
-  return { results, failed, why, here: site, near, seen };
+  const none = stores.map(x => x[0]).filter(n => !failed.includes(n) && !results.some(r => r.store === n)); // answered, but no same item
+  return { results, failed, why, here: site, near, seen, checked: stores.length, none, official, peers: cmpPeers(entry), ...(stores.length && failed.length === stores.length ? { unreachable: true } : {}) }; // every store failed: "couldn't reach", not "no match"
 }
-if (typeof module !== "undefined") module.exports = { cmpParseMyntra, cmpClosest, cmpParseFlipkart, cmpParseReliance, cmpParseAmazon, cmpIdentity, cmpMatch, cmpPick, cmpFind, cmpStateJson, CMP_STORES, cmpQuery, CMP_KEY };
+if (typeof module !== "undefined") module.exports = { cmpBrandOf, cmpParseShopify, cmpPeers, cmpParseMyntra, cmpClosest, cmpParseFlipkart, cmpParseReliance, cmpParseAmazon, cmpIdentity, cmpMatch, cmpPick, cmpFind, cmpStateJson, CMP_STORES, cmpQuery, CMP_KEY };

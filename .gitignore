@@ -18,3 +18,4 @@ docs/internal/
 *.p12
 *.pfx
 .hauls-provenance.key
+tmp/

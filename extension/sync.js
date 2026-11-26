@@ -50,6 +50,9 @@ const isClientErr = e => { const st = e && e.status, m = String(e && e.message |
   if (st >= 400 && st < 500) return ![401, 404, 408, 429].includes(st);
   if (!st && /^(HTTP )?4\d\d/.test(m)) return !/^(HTTP )?(401|404|408|429)/.test(m);
   return /"code":"(23|22|42|P0001)|watchlist_limit_reached|violates|invalid input|check constraint/i.test(m); };
+// "Delete my cloud data" must be the last write the server gets: uploads already on their way are waited for, and none start until it is over (they would put the erased data straight back).
+let _held = false; const _syncing = new Set();
+async function holdUploads(fn) { _held = true; try { await Promise.allSettled([_flushing, ..._syncing]); return await fn(); } finally { _held = false; } }
 // One flush at a time (overlapping ones would send the same ops twice and an older request could land after a newer one); calls made meanwhile get one more pass.
 let _flushing = null, _flushAgain = false;
 function flush() {
@@ -60,8 +63,9 @@ function flush() {
 const droppedCount = v => v && Number.isInteger(v.n) && v.n > 0 && Date.now() - v.at < DROP_TTL ? Math.min(v.n, 9999) : 0;
 const clearDropped = since => withLock(async () => { const v = await storeGet("syncDropped"); if (v && !(v.at >= since)) await chrome.storage.local.remove("syncDropped"); }); // only what was dropped before this sync started
 async function flush0() {
+  if (_held) return { ok: false, reason: "held" };
   const s = await getSession(); if (!s) return { ok: false, reason: "signed-out" };
-  const uid = s.user.id, call = (p, o = {}) => api(p, { ...o, uid }); // every request is pinned to the account this flush started under
+  const uid = s.user.id, call = async (p, o = {}) => { if (_held) throw new Error("held"); return api(p, { ...o, uid }); }; // every request is pinned to the account this flush started under
   const snap = await withLock(async () => (await ownerOk(uid)) ? { ob: safeOutbox(await storeGet("outbox")), profile: (await storeGet("profile")) || {} } : null); // owner check and outbox read are one step (and let any enqueue already waiting land first)
   if (!snap) return { ok: false, reason: "owner-mismatch" };
   const snapshot = snap.ob, profile = snap.profile, done = new Set(), failed = new Set(); let sent = 0, dropped = 0, lost = 0, failure = null;
@@ -104,7 +108,18 @@ async function vaultPut(ownerId, data) {
   if (drop.length) await chrome.storage.local.remove(drop);
   await chrome.storage.local.set({ [vaultKey(ownerId)]: { at: now, data: trimContent(data) } });
 }
-async function clearVaults() { const keys = Object.keys(await chrome.storage.local.get(null)).filter(k => k.startsWith("vault:")); if (keys.length) await chrome.storage.local.remove(keys); }
+// Everything personal this browser holds, for "Erase data on this device" and "Sign out and clear this device": products and their history, unsent changes, pincode and places, lookup caches, backups and every account's vault. The person's switches stay.
+async function eraseDevice() {
+  await withLock(async () => { const all = Object.keys(await chrome.storage.local.get(null)); await chrome.storage.local.remove([...CONTENT_KEYS, "localOwner", "waitlist", "lastSync", "lookupPass", "authNotice", "ahDiag", "abg", ...all.filter(k => /^(vault|bak|cache):/.test(k))]); });
+  if (typeof cache !== "undefined") await cache.clear(); // its in-memory layer too: grocery answers are keyed by pincode
+  try { await chrome.storage.session.clear(); } catch {}
+}
+// "Delete my cloud data", the opposite of releaseOwner: the watchlist, history, pincode and places STAY here as signed-out data. Only what pointed at the erased account goes (the unsent queue too).
+async function disownData(uid) { return withLock(() => chrome.storage.local.remove(["localOwner", "outbox", "syncDropped", "lastPull", "waitlist", ...(uid ? [vaultKey(uid)] : [])])); }
+async function deleteCloudData() {
+  const s = await sessionStore.get(), uid = s && s.user && s.user.id; if (!uid) throw new Error("not-signed-in");
+  await holdUploads(async () => { await api("/rpc/ext_delete_my_data", { method: "POST", body: {}, uid }); await signOut({ keep: true }); }); // a refused erase throws before anything here changes
+}
 // A different account signs in, or someone signs in on a device with anonymous data: "same" | "adopted" (anonymous local data joins this account) | "switched" (the previous account's data went to its vault)
 const ownerOk = async uid => { const { localOwner } = await chrome.storage.local.get("localOwner"); return !!uid && localOwner === uid; }; // fail closed: sync only while the live data is tagged as THIS account's (afterSignIn / claimLegacyOwner tag it first)
 // A session from before owners were tagged: its data is that account's, so tag it (no-op when already tagged or signed out).
@@ -170,7 +185,11 @@ function settingsFromServer(stamps, server) {
   for (const k of Object.keys(SYNCED_SETTINGS)) if (stampOf(ss, k) > stampOf(stamps, k) && SYNCED_SETTINGS[k](d[k])) { values[k] = k === "places" ? safePlaces(d[k]) : d[k]; st[k] = ss[k]; } // places are rebuilt: extra keys / oversize fields on a place never reach storage
   return { values, stamps: st };
 }
-async function syncSettings(uid) {
+function syncSettings(uid) {
+  if (_held) return Promise.resolve(false);
+  const run = syncSettings0(uid), done = () => _syncing.delete(run); _syncing.add(run); run.then(done, done); return run;
+}
+async function syncSettings0(uid) {
   const s0 = await getSession(); if (!s0 || (uid && s0.user.id !== uid)) return false;
   const keys = [...Object.keys(SYNCED_SETTINGS), "setStamps"], now = await chrome.storage.local.get(keys), { doc, stamps } = settingsToPush(now, now.setStamps);
   const srv = await api("/rpc/ext_merge_settings", { method: "POST", body: { p_doc: doc, p_stamps: stamps }, uid: s0.user.id });
@@ -203,4 +222,4 @@ async function fetchChart(key) {
     cache[key] = { t: Date.now(), rows }; const keys = Object.keys(cache); if (keys.length > 60) delete cache[keys.sort((a2, b2) => cache[a2].t - cache[b2].t)[0]]; await chrome.storage.local.set({ chartCache: cache }); return rows;
   } catch { return (c && c.rows) || []; }
 }
-if (typeof module !== "undefined") module.exports = { droppedCount, clearDropped, toChartArgs, SYNCED_SETTINGS, settingsToPush, settingsFromServer, syncSettings, stampSettings, claimOwner, claimLegacyOwner, mergeAnon, releaseOwner, clearVaults, flush, isClientErr, VAULT_MAX, CONTENT_KEYS, coalesce, toWatchRow, toObsRow, mergeWatchRow };
+if (typeof module !== "undefined") module.exports = { droppedCount, clearDropped, toChartArgs, SYNCED_SETTINGS, settingsToPush, settingsFromServer, syncSettings, stampSettings, claimOwner, claimLegacyOwner, mergeAnon, releaseOwner, eraseDevice, flush, isClientErr, VAULT_MAX, CONTENT_KEYS, coalesce, toWatchRow, toObsRow, mergeWatchRow };

@@ -37,6 +37,8 @@ export async function withExt(opts, fn) {
     const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker", { timeout: 15000 });
     sw.on("console", m => { if (m.type() === "error") errs.push(`[sw] ${m.text().slice(0, 200)}`); });
     ctx.on("serviceworker", w => w.on("console", m => { if (m.type() === "error") errs.push(`[sw] ${m.text().slice(0, 200)}`); }));
+    if (!(opts || {}).noConsent) await sw.evaluate(() => chrome.storage.local.set({ consent: { v: 1, at: Date.now() } }));
+    if (!(opts || {}).autoCompare) await sw.evaluate(() => chrome.storage.local.set({ autoCompare: false })); // tests press the button; automatic runs would reach real stores
     return await fn({ ctx, sw, errs, reqs, extId: new URL(sw.url()).hostname });
   } finally { await ctx.close().catch(() => {}); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 }

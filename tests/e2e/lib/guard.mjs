@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-const LOCK = path.join(tmpdir(), "hauls-test.lock"), MAX_MS = 15 * 60e3;
+const LOCK = path.join(tmpdir(), "hauls-test.lock"), MAX_MS = 30 * 60e3;
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 export function acquireLock() {
   try { mkdirSync(LOCK); } catch {

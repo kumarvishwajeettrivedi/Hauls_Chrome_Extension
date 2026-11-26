@@ -107,7 +107,7 @@ footer{border-top:1px solid var(--line);margin-top:24px;padding:64px 0 28px;font
 </div></header>
 
 <div class="trust"><div class="wrap">
-<div><b>Stays in your browser</b><span>Unless you sign in and choose to share.</span></div>
+<div><b>History stays with you</b><span>In your browser, unless you sign in. Price comparison searches other shops.</span></div>
 <div><b>Free</b><span>No payment, no ads.</span></div>
 <div><b>Chrome, Edge, Brave</b><span>Any Chromium browser on a computer.</span></div>
 <div><b>Built for India</b><span>Rupees, pincodes, Indian stores.</span></div>
@@ -125,7 +125,7 @@ footer{border-top:1px solid var(--line);margin-top:24px;padding:64px 0 28px;font
 </div></section>
 
 <section class="priv"><div class="wrap"><div>
-<div><h3>Your data</h3><p>Everything stays in your browser unless you sign in and choose to share prices. Nothing is sold.</p></div>
+<div><h3>Your data</h3><p>Your price history stays in your browser unless you sign in. Sharing prices is a separate choice. To compare prices, the product&rsquo;s name goes to other shops: <a href="#compare-privacy">see how, and how to turn it off</a>. Nothing is sold.</p></div>
 <div><h3>Delete means delete</h3><p>Remove an item and it is purged from our servers after 24 hours.</p></div>
 <div><h3>Source you can read</h3><p>The source is on GitHub for anyone to read, and every download has a checksum you can verify. It is not open source: all rights are reserved.</p></div>
 </div></div></section>
@@ -147,9 +147,10 @@ footer{border-top:1px solid var(--line);margin-top:24px;padding:64px 0 28px;font
 <p style="color:var(--mute);margin:0;max-width:720px">Chrome shows these when you load the extension. Nothing here is used to read passwords or payment details. Full details are in the <a href="https://github.com/kumarvishwajeettrivedi/Hauls_Chrome_Extension/blob/main/SECURITY.md">security and privacy notes</a> and the <a href="https://hauls.in/privacy">privacy policy</a>.</p>
 <table class="ptable"><thead><tr><th scope="col">Access</th><th scope="col">Why HAULS asks for it</th></tr></thead><tbody>
 <tr><th scope="row">Store pages</th><td>Amazon.in, Flipkart, Myntra, Blinkit, Croma, Reliance Digital, Tata CLiQ, Nykaa, Vijay Sales and Snapdeal. HAULS reads the price on pages you open to build your price history and show its panel.</td></tr>
+<tr id="compare-privacy"><th scope="row">Price comparison</th><td>When you open a product, HAULS searches other shops for it: Amazon.in, Flipkart, Myntra and Reliance Digital (not the one you are on). The product&rsquo;s name goes to them, and each shop sees it like a search from your browser. If you turn on brand websites in HAULS Settings, it also goes to that brand&rsquo;s own website. To stop automatic searches, turn off &ldquo;Compare prices automatically&rdquo; in HAULS Settings; after that the name is sent only when you ask for a comparison. Turn brand websites off in the same place.</td></tr>
 <tr><th scope="row">Storage</th><td>Keeps your settings and price history on your device.</td></tr>
 <tr><th scope="row">Notifications</th><td>Shows a price-drop alert when an item reaches your target price.</td></tr>
-<tr><th scope="row">Alarms and idle</th><td>Schedules background price checks. Background Amazon checks run only when your computer is idle.</td></tr>
+<tr><th scope="row">Alarms and idle</th><td>Schedules price checks, which run only while you are using the browser. No window opens.</td></tr>
 <tr><th scope="row">Google sign-in and cloud account</th><td>Optional. Only needed to save a watchlist and get alerts. Your account, watchlist and alerts are stored in HAULS&rsquo;s Supabase cloud database. Sharing prices is a separate opt-in, off by default.</td></tr>
 <tr><th scope="row">Grocery sites</th><td>DMart and JioMart, so HAULS can show grocery prices that deliver to your pincode.</td></tr>
 <tr><th scope="row">Pincode and location lookups</th><td>OpenStreetMap turns a pincode into a place for grocery prices. If your browser has no GPS, an approximate city can come from your network (ipwho.is); the extension says so when it does.</td></tr>
@@ -163,7 +164,7 @@ footer{border-top:1px solid var(--line);margin-top:24px;padding:64px 0 28px;font
 <div><h3>Is HAULS free?</h3><p>Yes, during the beta, with no ads. Price history and verdicts need no account. A Google sign-in is only needed to save a watchlist and get alerts.</p></div>
 <div><h3>Is it on the Chrome Web Store?</h3><p>Not yet. It is a beta for testers, installed from GitHub with Developer mode. The only official download is this page and its GitHub release, so check the checksum.</p></div>
 <div><h3>Which stores and browsers?</h3><p>Amazon.in, Flipkart and Myntra, plus pages from Blinkit, Croma, Reliance Digital, Tata CLiQ, Nykaa, Vijay Sales and Snapdeal. Chrome, Edge or Brave on a computer.</p></div>
-<div><h3>What does it collect?</h3><p>Without signing in, browsing and page contents stay on your device. Signing in stores your name, email, watchlist and settings in your account. Sharing prices is a separate opt-in, off by default. HAULS does not sell data, show ads or run trackers.</p></div>
+<div><h3>What does it collect?</h3><p>Without signing in, HAULS does not receive your browsing or page contents. Price comparison sends product names to other shops (<a href="#compare-privacy">how to turn it off</a>), and grocery search sends your search and pincode to grocery stores. Signing in stores your name, email, watchlist and settings in your account. Sharing prices is a separate opt-in, off by default. HAULS does not sell data, show ads or run trackers.</p></div>
 <div><h3>Is it open source?</h3><p>The source is on GitHub to read and check, but it is not open source: all rights are reserved.</p></div>
 <div><h3>How do I report a problem or a wrong price?</h3><p>Email <a href="mailto:hauls.support@gmail.com">hauls.support@gmail.com</a>. For a security issue, use GitHub&rsquo;s private vulnerability reporting instead of a public issue.</p></div>
 </div>

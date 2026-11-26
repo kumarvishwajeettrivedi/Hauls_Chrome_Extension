@@ -2,7 +2,14 @@
 // Wording rule: "signals" / "unusual patterns" from the visible sample only; never an accusation.
 (function (root) {
   'use strict';
-  var DISCLAIMER = 'Based only on the reviews visible on this page. These are signals of unusual patterns, not proof of anything about any review, seller or buyer.';
+  var DISCLAIMER = 'These are signals of unusual patterns, not proof of anything about any review, seller or buyer.';
+  // What the numbers rest on: the rating breakdown (only when large enough to be used) and the reviews whose text could be read (wording and dates need 8).
+  function basisText(n, ratings) {
+    var count = n + (n === 1 ? ' review' : ' reviews'), breakdown = ratings ? 'Based on the rating breakdown of ' + ratings.toLocaleString('en-IN') + ' ratings' : '';
+    if (n >= 8) return breakdown ? breakdown + ' and ' + n + ' readable reviews. ' : 'Based on ' + n + ' readable reviews. ';
+    var few = n ? 'Only ' + count + ' could be read, too few to check wording and dates. ' : 'No review text could be read, so wording and dates were not checked. ';
+    return (breakdown ? breakdown + '. ' : '') + few;
+  }
 
   // ---------- reading ----------
   function txt(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
@@ -238,13 +245,13 @@
   function reviewSignals(reviews, agg) {
     reviews = (reviews || []).filter(function (r) { return r && r.rating >= 1 && r.rating <= 5; });
     var n = reviews.length, H = agg && agg.histogram && agg.histogram.dist ? agg.histogram : null;
-    var out = { n: n, confidence: 'insufficient', signals: [], disclaimer: DISCLAIMER };
+    var out = { n: n, confidence: 'insufficient', signals: [] };
     var hTotal = H ? (H.total || 0) : 0;
     var hConf = !H ? 'insufficient' : hTotal >= 100 ? 'high' : hTotal >= 30 ? 'medium' : hTotal ? 'low' : 'low';
     var sConf = n < 8 ? 'insufficient' : n < 20 ? 'low' : n < 60 ? 'medium' : 'high';
-    var rank = { insufficient: 0, low: 1, medium: 2, high: 3 };
     out.sampleConfidence = sConf; out.histogramConfidence = hConf;
-    out.confidence = rank[hConf] >= rank[sConf] ? hConf : sConf;
+    out.confidence = n >= 8 ? sConf : H ? 'low' : 'insufficient'; // never above what the readable reviews support; a large rating breakdown keeps its own histogramConfidence
+    out.disclaimer = basisText(n, H && hConf !== 'low' ? hTotal : null) + DISCLAIMER;
     var sig = function (id, label, detail, severity, basis) {
       out.signals.push({ id: id, label: label, basis: basis || 'sample', severity: severity || 'watch',
         detail: detail + (basis === 'ratings' ? ' (based on ' + (hTotal ? hTotal.toLocaleString('en-IN') : 'all') + ' ratings)' : ' (sample: ' + n + ' reviews)') });

@@ -58,10 +58,11 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
   mem.items = { [AK]: { site: "Amazon", title: "Earbuds", url: "https://www.amazon.in/dp/B0F8BVSK21", mrp: 3990, hist: [[t0 - 10 * D, 766]], wish: true, target: 700, armed: true }, "amazon.in:B0NOTWATCH1": { site: "Amazon", url: "https://www.amazon.in/dp/B0NOTWATCH1", hist: [[t0 - D, 5]] } };
   mem.session = { access_token: "a", expires_at: 9e15, user: { id: "u" } }; vm.runInContext('getSession = async () => ({ user: 1 })', ctx); mem.profile = { contribute: true }; // signed in + sharing on: bg reads must still not be uploaded
   let out = await ctx.trkRun(t0, mkFetch(() => aod(766)));
-  ok(out.checked === 1 && out.recorded === 0 && mem.items[AK].hist.length === 1 && mem.items[AK].checked === t0, "unchanged price: no new point, checked stamped: " + JSON.stringify(out));
+  ok(out.checked === 1 && out.recorded === 0 && mem.items[AK].hist.length === 2 && mem.items[AK].checked === t0, "unchanged price: still a point (history forms), checked stamped: " + JSON.stringify(out));
   ok(fetched.length === 1 && !fetched.some(u => /NOTWATCH/.test(u)), "only watched items are polled");
-  out = await ctx.trkRun(t0 + 60e3, mkFetch(() => aod(766))); ok(out.checked === 0, "not due again for 6h");
-  out = await ctx.trkRun(t0 + 7 * 3600e3, mkFetch(() => aod(800))); ok(out.recorded === 1 && mem.items[AK].hist.at(-1)[1] === 800 && mem.items[AK].hist.length === 2, "real change recorded");
+  out = await ctx.trkRun(t0 + 60e3, mkFetch(() => aod(766))); ok(out.checked === 0, "not due again for about 3 days");
+  out = await ctx.trkRun(t0 + 48 * 3600e3, mkFetch(() => aod(800))); ok(out.checked === 0, "still not due after 2 days");
+  out = await ctx.trkRun(t0 + 85 * 3600e3, mkFetch(() => aod(800))); ok(out.recorded === 1 && mem.items[AK].hist.at(-1)[1] === 800 && mem.items[AK].hist.length === 3, "real change recorded");
   ok(!sandbox.__enq.some(o => o.t === "obs"), "a background read with no recent page visit is not shared");
   { // sharing rules for a background read: new price, close to what the page last showed (14 days, 10%), once a day, not switched off
     const bg = async (id, price, pv, extra = {}) => { const k = "amazon.in:" + id; mem.items[k] = { site: "Amazon", title: "X", url: "https://www.amazon.in/dp/" + id, hist: [[Date.now() - 3 * D, pv ? pv.price : 100]], pv, ...extra }; sandbox.__enq.length = 0; await ctx.record({ key: k, site: "Amazon", price, src: "bg" }); return sandbox.__enq.filter(o => o.t === "obs"); };
@@ -75,12 +76,12 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
     mem.profile = { contribute: false }; ok((await bg("B0SHAREGGG", 950, near)).length === 0, "sharing off: nothing leaves"); mem.profile = { contribute: true };
   } await ctx.record({ key: AK, site: "Amazon", url: mem.items[AK].url, price: 801, src: "dom" }); ok(sandbox.__enq.some(o => o.t === "obs" && o.price === 801), "control: a page visit IS uploaded");
   ok(mem.items[AK].mrp === 3990, "mrp kept");
-  let t = t0 + 14 * 3600e3; out = await ctx.trkRun(t, mkFetch(() => aod(100)));
+  let t = t0 + 200 * 3600e3; out = await ctx.trkRun(t, mkFetch(() => aod(100)));
   ok(out.held === 1 && mem.items[AK].hist.at(-1)[1] === 801 && mem.items[AK].suspect, "an 87% fall is held, not recorded");
   t += 25 * 60e3; out = await ctx.trkRun(t, mkFetch(() => aod(100))); ok(out.recorded === 1 && mem.items[AK].hist.at(-1)[1] === 100 && !mem.items[AK].suspect, "second matching read confirms it");
   // alert crossing: reset to 800 then 650 (target 700)
   mem.items[AK].hist = [[t - 20 * D, 800]]; mem.items[AK].checked = 0; mem.items[AK].armed = true; mem.items[AK].notified = null; delete mem.items[AK].notifiedAt; delete mem.items[AK].suspect; notes.length = 0;
-  t += 7 * 3600e3; out = await ctx.trkRun(t, mkFetch(() => aod(650))); ok(out.held === 1 && notes.length === 0, "crossing the target needs a second read before it records or alerts");
+  t += 85 * 3600e3; out = await ctx.trkRun(t, mkFetch(() => aod(650))); ok(out.held === 1 && notes.length === 0, "crossing the target needs a second read before it records or alerts");
   t += 25 * 60e3; out = await ctx.trkRun(t, mkFetch(() => aod(650))); ok(out.recorded === 1 && notes.length === 1 && /650/.test(notes[0].title), "confirmed: recorded and alerted once");
   // email alert is opt-in, needs a signed-in account, and is sent by the server (no key in the extension)
   { const calls = []; mem.session = { access_token: "a", expires_at: 9e15, user: { id: "u" } }; vm.runInContext("getSession = async () => ({ user: { id: 'u' } }); api = async (p, o) => { __calls.push([p, o.body]); return true; };", Object.assign(ctx, {}));
@@ -91,31 +92,35 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
   // captcha body never becomes a price
   mem.items[AK].checked = 0; const before = mem.items[AK].hist.length; out = await ctx.trkRun(t + 1e3, mkFetch(() => "<html>Enter the characters you see below</html>")); ok(out.failed === 1 && mem.items[AK].hist.length === before, "captcha: failure counted, no point");
   ok(mem.trk.health["amazon.in"].reasons.captcha === 1, "health records the reason");
-  // backoff after 3 failures, per domain
-  for (let i = 0; i < 2; i++) { mem.items[AK].checked = 0; await ctx.trkRun(t + (i + 2) * 1e3, mkFetch(() => 503)); }
-  ok(mem.trk.pause["amazon.in"] > t, "three failures pause the domain"); mem.items[AK].checked = 0; fetched = []; out = await ctx.trkRun(t + 10e3, mkFetch(() => aod(650))); ok(fetched.length === 0 && out.skipped === 1, "paused domain is not hit");
-  ok((await ctx.trkRun(t + 7 * 3600e3 + 1, mkFetch(() => aod(650)))).checked === 1, "pause ends");
-  // batch + cursor + daily cap
+  // a bot check pauses that store at once, longer each time it happens
+  { const first = t + 1e3 + 24 * 3600e3; ok(mem.trk.pause["amazon.in"] === first, "captcha pauses the store for a day"); mem.items[AK].checked = 0; fetched = []; out = await ctx.trkRun(t + 10e3, mkFetch(() => aod(650))); ok(fetched.length === 0, "paused domain is not hit");
+    out = await ctx.trkRun(first + 1, mkFetch(() => 503)); ok(out.checked === 1 && mem.trk.pause["amazon.in"] === first + 1 + 72 * 3600e3, "refused again: three days"); mem.items[AK].checked = 0;
+    out = await ctx.trkRun(first + 2 + 72 * 3600e3, mkFetch(() => aod(650))); ok(out.checked === 1 && mem.trk.strikes["amazon.in"] === 0, "pause ends and a good read clears the strikes"); }
+  // one session reads everything that is due, once
   mem.items = {}; for (let i = 0; i < 6; i++) mem.items["amazon.in:B0BATCH00" + i] = { site: "Amazon", url: "https://www.amazon.in/dp/B0BATCH00" + i, hist: [[t0, 766]], wish: true }; mem.trk = {};
-  fetched = []; out = await ctx.trkRun(t0 + 1e6, mkFetch(u => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]))); ok(out.checked === 4, "batch of 4: " + out.checked);
-  out = await ctx.trkRun(t0 + 1e6 + 1, mkFetch(u => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]))); ok(out.checked === 2, "the rest next run, none twice: " + out.checked);
-  mem.trk.counts = { "amazon.in": 60 }; mem.trk.day = new Date(t0 + 1e6).toISOString().slice(0, 10); for (const k of Object.keys(mem.items)) mem.items[k].checked = 0; fetched = [];
+  const each = mkFetch(u => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]));
+  fetched = []; out = await ctx.trkRun(t0 + 1e6, each); ok(out.checked === 6, "all six in one session: " + out.checked);
+  out = await ctx.trkRun(t0 + 1e6 + 1, each); ok(out.checked === 0, "none twice");
+  out = await ctx.trkRun(t0 + 1e6 + 2, each, { force: true, max: 4 }); ok(out.checked === 4, "Check now ignores the 3-day wait, within its own limit: " + out.checked);
+  mem.trk = {}; for (const k of Object.keys(mem.items)) mem.items[k].checked = 0; { let asked = 0; out = await ctx.trkRun(t0 + 2e6, each, { keepGoing: async () => ++asked < 2 }); ok(out.checked === 2, "the session stops once you leave the browser: " + out.checked); }
+  mem.trk.counts = { "amazon.in": 30 }; mem.trk.day = new Date(t0 + 1e6).toISOString().slice(0, 10); for (const k of Object.keys(mem.items)) mem.items[k].checked = 0; fetched = [];
   out = await ctx.trkRun(t0 + 1e6 + 5, mkFetch(() => aod(766))); ok(fetched.length === 0, "daily per-domain cap holds");
-  // recently viewed products are polled too (top 12, last 30 days)
-  mem.items = {}; mem.trk = {}; for (let i = 0; i < 15; i++) mem.items["amazon.in:B0RECENT0" + String.fromCharCode(65 + i)] = { site: "Amazon", url: "https://www.amazon.in/dp/B0RECENT0" + String.fromCharCode(65 + i), hist: [[t0, 766]], seenAt: t0 - i * 3600e3 };
+  // every product viewed in the last 30 days is polled, about 3 days after it was last seen
+  const body0 = u => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]), seenRun = async at => { const asked = new Set(); for (let r = 0; r < 9; r++) await ctx.trkRun(at + r * 1e3, async u => { asked.add(u.match(/asin=([A-Z0-9]{10})/)[1]); return { ok: true, status: 200, url: u, headers: { get: () => "0" }, text: async () => body0(u) }; }); return asked; };
+  mem.items = {}; mem.trk = {}; for (let i = 0; i < 15; i++) mem.items["amazon.in:B0RECENT0" + String.fromCharCode(65 + i)] = { site: "Amazon", url: "https://www.amazon.in/dp/B0RECENT0" + String.fromCharCode(65 + i), hist: [[t0, 766]], seenAt: t0 - 5 * D };
   mem.items["amazon.in:B0OLDSEEN1"] = { site: "Amazon", url: "https://www.amazon.in/dp/B0OLDSEEN1", hist: [[t0, 766]], seenAt: t0 - 40 * D };
-  { const asked = new Set(); for (let r = 0; r < 4; r++) { await ctx.trkRun(t0 + 5e6 + r * 1e3, async u => { asked.add(u.match(/asin=([A-Z0-9]{10})/)[1]); return { ok: true, status: 200, url: u, headers: { get: () => "0" }, text: async () => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]) }; }); }
-    ok(asked.size === 12 && [...asked].every(a => /^B0RECENT0[A-L]$/.test(a)), "only the 12 most recently viewed are polled, not older ones or a 40-day-old view: " + [...asked].join(",")); }
-  mem.items = { "amazon.in:B0RECENT0Z": { site: "Amazon", url: "https://www.amazon.in/dp/B0RECENT0Z", hist: [[t0, 766]], seenAt: t0 - 3600e3 }, "amazon.in:B0OLDSEEN2": { site: "Amazon", url: "https://www.amazon.in/dp/B0OLDSEEN2", hist: [[t0, 766]], seenAt: t0 - 40 * D } }; mem.trk = {};
-  { const asked = new Set(); await ctx.trkRun(t0 + 8e6, async u => { asked.add(u.match(/asin=([A-Z0-9]{10})/)[1]); return { ok: true, status: 200, url: u, headers: { get: () => "0" }, text: async () => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]) }; }); ok(asked.has("B0RECENT0Z") && !asked.has("B0OLDSEEN2"), "a product last viewed 40 days ago is not polled: " + [...asked]); }
+  mem.items["amazon.in:B0JUSTSEEN"] = { site: "Amazon", url: "https://www.amazon.in/dp/B0JUSTSEEN", hist: [[t0, 766]], seenAt: t0 - D };
+  { const asked = await seenRun(t0 + 5e6); ok(asked.size === 15 && !asked.has("B0OLDSEEN1") && !asked.has("B0JUSTSEEN"), "all recent views, not a 40-day-old one, not one seen yesterday: " + [...asked].join(",")); }
   // ---- review round: per-item backoff, hold expiry, lease, first read, visit-path hold, cap scaling, apply errors
   const body = u => AOD.replace(/B0F8BVSK21/g, u.match(/asin=([A-Z0-9]{10})/)[1]);
   mem.items = { "amazon.in:B0GOODITM1": { site: "Amazon", url: "https://www.amazon.in/dp/B0GOODITM1", hist: [[t0, 766]], wish: true }, "amazon.in:B0BADITEM1": { site: "Amazon", url: "https://www.amazon.in/dp/B0BADITEM1", hist: [[t0, 766]], wish: true } }; mem.trk = {};
   const picky = u => /B0BADITEM1/.test(u) ? "<html>nothing here</html>" : body(u);
   let T0 = t0 + 2e6; out = await ctx.trkRun(T0, mkFetch(picky)); ok(out.checked === 2 && out.failed === 1 && !(mem.trk.pause || {})["amazon.in"], "one bad item does not pause the store: " + JSON.stringify(out));
-  ok(mem.items["amazon.in:B0BADITEM1"].failN === 1, "the bad item backs off by itself");
-  fetched = []; await ctx.trkRun(T0 + 7 * 3600e3, mkFetch(picky)); ok(fetched.length === 2 && mem.items["amazon.in:B0BADITEM1"].failN === 2, "after 6h both are due again (backoff 6h for the first failure)");
-  fetched = []; await ctx.trkRun(T0 + 8 * 3600e3, mkFetch(picky)); ok(!fetched.some(u => /BADITEM1/.test(u)), "second failure waits 12h: not retried after 1h");
+  ok(mem.items["amazon.in:B0BADITEM1"].failN === 1 && !mem.items["amazon.in:B0BADITEM1"].checked && mem.items["amazon.in:B0BADITEM1"].tried === T0, "a failed read is counted and is not called a check");
+  fetched = []; await ctx.trkRun(T0 + 3600e3, mkFetch(picky)); ok(!fetched.length, "not retried after 1h");
+  await ctx.trkRun(T0 + 7 * 3600e3, mkFetch(picky)); ok(fetched.length === 1 && /BADITEM1/.test(fetched[0]) && mem.items["amazon.in:B0BADITEM1"].failN === 2, "retried after 6h, alone");
+  mem.items = { [AK]: { site: "Amazon", url: "https://www.amazon.in/dp/B0F8BVSK21", hist: [[t0, 800]], wish: true, pending: { price: 600, at: T0 - 60e3 }, checked: T0 - 30 * 60e3 }, "amazon.in:B0OTHERITM": { site: "Amazon", url: "https://www.amazon.in/dp/B0OTHERITM", hist: [[t0, 766]], wish: true } }; mem.trk = {};
+  fetched = []; await ctx.trkRun(T0, mkFetch(u => /B0F8BVSK21/.test(u) ? '<div data-asin="B0F8BVSK21">no offer box</div>' : body(u)), { max: 1 }); ok(/B0F8BVSK21/.test(fetched[0]) && !mem.items[AK].pending, "a waiting price is read first, and a hold with nothing left to confirm is dropped");
   // no-offer page is neutral, not a failure
   mem.items = { [AK]: { site: "Amazon", url: "https://www.amazon.in/dp/B0F8BVSK21", hist: [[t0, 766]], wish: true } }; mem.trk = {};
   out = await ctx.trkRun(T0 + 3e7, mkFetch(u => '<div data-asin="B0F8BVSK21">no offer box</div>')); ok(out.failed === 0 && mem.items[AK].checked === T0 + 3e7 && !mem.items[AK].failN, "no-offer is neutral and the item is stamped");
@@ -132,9 +137,6 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
   mem.items[AK] = { site: "Amazon", url: "https://www.amazon.in/dp/B0F8BVSK21", hist: [[t0, 766]], wish: true, checked: 0 }; mem.trk = {};
   const origSet = chrome.storage.local.set; let calls2 = 0; chrome.storage.local.set = async o => { if (o.items && ++calls2 >= 1) throw new Error("quota"); return origSet(o); };
   out = await ctx.trkRun(T0 + 9e7, mkFetch(() => aod(900))); chrome.storage.local.set = origSet; ok(mem.trk.health["amazon.in"].errors === 1 && mem.trk.health["amazon.in"].ok === 0, "write failure counted as apply error, not ok: " + JSON.stringify(mem.trk.health["amazon.in"]));
-  // daily cap scales with the number of watched items (no silent starvation)
-  mem.items = {}; for (let i = 0; i < 12; i++) mem.items["amazon.in:B0CAPITM0" + String(i).padStart(1, "0") + "X"] = { site: "Amazon", url: "https://www.amazon.in/dp/B0CAPITM0" + i + "X", hist: [[t0, 766]], wish: true };
-  mem.trk = { day: new Date(T0 + 1e8).toISOString().slice(0, 10), counts: { "amazon.in": 60 } }; out = await ctx.trkRun(T0 + 1e8, mkFetch(body)); ok(out.checked > 0, "12 watched items raise the daily cap above the flat 60 (cap 72): " + JSON.stringify(out));
   // visit-path hold in record(): a 4x jump from a page read needs a second read
   mem.items = { [AK]: { site: "Amazon", url: "https://www.amazon.in/dp/B0F8BVSK21", hist: [[t0, 766]] } };
   const visit = price => ctx.record({ key: AK, site: "Amazon", url: "https://www.amazon.in/dp/B0F8BVSK21", price, src: "dom" });
@@ -151,7 +153,7 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
     mem.items = { [TCK]: { site: "Tata CLiQ", title: "Airdopes", url: "https://www.tatacliq.com/boat-airdopes/p-mp000000025829896", hist: [[tt0 - 10 * D, 1500]], wish: true, target: 1000, armed: true } }; mem.profile = { contribute: true };
     const o = await ctx.trkRun(tt0, mkFetch(() => TCJ)); ok(o.checked === 1 && o.recorded === 1 && mem.items[TCK].hist.at(-1)[1] === 1445 && mem.items[TCK].mrp === 4990, "tata cliq price recorded through the scheduler: " + JSON.stringify(o));
     ok(fetched.length === 1 && fetched[0] === "https://www.tatacliq.com/marketplacewebservices/v2/mpl/products/productDetails/mp000000025829896?isPwa=true&isMDE=true&isDynamicVar=true", "request URL built from the id on the allowlisted host: " + fetched[0]);
-    mem.items = { "tatacliq.com:evil;id": { site: "Tata CLiQ", url: "https://evil.example/x", hist: [[tt0 - D, 100]], wish: true }, "tatacliq.com:abc123": { site: "Tata CLiQ", url: "https://www.tatacliq.com/x/p-abc123", hist: [[tt0 - D, 100]], wish: true } }; fetched = []; await ctx.trkRun(tt0 + 7 * 3600e3, mkFetch(() => TCJ)); ok(fetched.length === 0, "an id that is not an mp-code never produces a request");
+    mem.items = { "tatacliq.com:evil;id": { site: "Tata CLiQ", url: "https://evil.example/x", hist: [[tt0 - D, 100]], wish: true }, "tatacliq.com:abc123": { site: "Tata CLiQ", url: "https://www.tatacliq.com/x/p-abc123", hist: [[tt0 - D, 100]], wish: true } }; fetched = []; await ctx.trkRun(tt0 + 85 * 3600e3, mkFetch(() => TCJ)); ok(fetched.length === 0, "an id that is not an mp-code never produces a request");
   }
 
   // ---- review fixes: hearts, stale tabs, blocked notifications, quota, alarms, sign-in upload, erase
@@ -206,6 +208,10 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
     await ctx.put(it2); ok(memSize(mem) <= 10485760 && mem.items.w && mem.items["amazon.in:B0SEEN99999"] && !mem.items["amazon.in:B0SEEN00000"] && Object.keys(mem.items).length < 62, "then the OLDEST look-only products go, the hearted one and the newest stay: " + Object.keys(mem.items).length);
     base(); mem.items = { w: { ...keepW, pad: big(9e6) } }; quotaLimit = 10485760; const hog = { w: { ...keepW, pad: big(11e6) } }; let err; try { await ctx.put(hog); } catch (e) { err = e; } ok(err && err.message === "storage-full" && mem.items.w.pad.length === 9e6, "hearted data alone too big: distinct error, nothing hearted is deleted");
     base(); quotaLimit = 1; mem.items = { [HK]: { ...hv, hist: [[Date.now() - D, 1000]] } }; quotaLimit = memSize(mem) + 50; const sr = await send({ type: "seen", p: { key: HK, site: "Amazon", url: hv.url, title: "Heart", image: null, price: 990, mrp: null, src: "dom" } }); ok(sr.error === "storage-full", "a full disk is reported as 'storage-full', not as the plan limit: " + JSON.stringify(sr).slice(0, 80)); quotaLimit = 0; base(); }
+  // re-checks run only while the browser window is the focused one and the person is active
+  { mem.items = { [AK]: { site: "Amazon", url: "https://www.amazon.in/dp/B0F8BVSK21", hist: [], wish: true } }; mem.trk = {}; delete mem.trkLease; let state = "active", focused = true; chrome.idle = { queryState: async () => state }; chrome.windows = { getLastFocused: async () => ({ focused }), create: () => { throw new Error("a window must never be opened"); } };
+    ok(await ctx.browserInUse() === true, "focused and active"); focused = false; ok(await ctx.browserInUse() === false && await ctx.trkWhenInUse() === null, "you are in another app: nothing runs"); focused = true; state = "idle"; ok(await ctx.browserInUse() === false, "you stepped away: nothing runs");
+    state = "active"; delete chrome.windows.getLastFocused; ok(await ctx.browserInUse() === true, "no windows API (Firefox for Android): activity alone decides"); chrome.windows = {}; delete chrome.idle; }
   // alarms: created only when absent (a service-worker wake-up must not restart the periods)
   { alarms.length = 0; alarmsHave = {}; await ctx.ensureAlarms(); ok(["trk", "sync", "tokens", "flags", "housekeeping"].every(n => alarms.includes(n)) && alarms.length === 5, "all five alarms created when missing: " + alarms);
     alarms.length = 0; alarmsHave = { sync: {}, tokens: {}, flags: {}, housekeeping: {} }; await ctx.ensureAlarms(); ok(alarms.length === 1 && alarms[0] === "trk", "only the missing one is created, the others keep their schedule: " + alarms); alarmsHave = { trk: {}, sync: {}, tokens: {}, flags: {}, housekeeping: {} }; alarms.length = 0; await ctx.ensureAlarms(); ok(alarms.length === 0, "nothing is re-created when all exist"); }
@@ -214,29 +220,20 @@ sandbox.__enq = []; vm.runInContext("getSession = async () => null; enqueue = o 
     mem.items = { "amazon.in:B0OLDSYNC1": { site: "Amazon", wish: true, u: t1 - 20 * D, hist: [[1, 5]] }, "amazon.in:B0NEVERSY1": { site: "Amazon", target: 50, hist: [[1, 5]] }, "amazon.in:B0EDITED01": { site: "Amazon", wish: true, u: t1 - D, hist: [[1, 5]] }, "amazon.in:B0LOOKONLY": { site: "Amazon", hist: [[1, 5]] } };
     await ctx.afterSignIn(); const keys = sandbox.__enq.filter(o => o.t === "watch").map(o => o.key).sort();
     ok(JSON.stringify(keys) === JSON.stringify(["amazon.in:B0EDITED01", "amazon.in:B0NEVERSY1"]) && mem.localOwner === "u1" && sandbox.__enq.every(o => o.u > 0), "sign-in uploads only never-synced / newer-than-last-pull items (an old synced one could be a deletion elsewhere): " + keys); delete mem.session; delete mem.localOwner; delete mem.lastPull; }
-  // erase my data: nothing local survives to be uploaded or restored
+  // delete my cloud data: the device keeps its watchlist; nothing queued or put away for the erased account survives (the full before/after proof is in destructive-data.test.js)
   { vm.runInContext("api = async () => true; getSession = async () => null;", ctx); mem.session = { access_token: "a", expires_at: 9e15, user: { id: "u1" } }; mem.localOwner = "u1"; mem.items = { "amazon.in:B0ERASE001": { site: "Amazon", wish: true, hist: [[1, 5]] } }; mem.outbox = [{ t: "watch", id: "w", key: "amazon.in:B0ERASE001", wish: true, u: 1 }]; mem.usage = { month: "2026-10", keys: ["a"] }; mem["vault:u1"] = { at: Date.now(), data: { items: { z: { hist: [] } } } };
-    const r = await send({ type: "delete-data" }, true); ok(r.ok === true && !mem.items && !mem.outbox && !mem["vault:u1"] && !mem.session, "erase: local list, queue and vault are gone: " + Object.keys(mem).join(","));
-    await ctx.claimOwner("u1"); ok(!mem.items && !mem.outbox, "a later sign-in has nothing old to restore or upload"); for (const k of Object.keys(mem)) delete mem[k]; }
-  // ---- lookup limit: signed-out visitors are never limited or counted; signed-in free users are limited at 50 a month, "Pass this time" lifts it for the local day (per account), tomorrow it returns; the nudge flags live in chrome.storage.session
+    const r = await send({ type: "delete-data" }, true); ok(r.ok === true && mem.items["amazon.in:B0ERASE001"].wish && !mem.outbox && !mem["vault:u1"] && !mem.session && !mem.localOwner, "delete cloud data: watchlist stays, queue, vault and session are gone: " + Object.keys(mem).join(","));
+    await ctx.claimOwner("u1"); ok(Object.keys(mem.items).join() === "amazon.in:B0ERASE001" && !mem.outbox, "a later sign-in adopts only what is on this device: nothing old comes back from a vault or the queue"); for (const k of Object.keys(mem)) delete mem[k]; }
+  // ---- no monthly lookup limit (removed); the nudge flags live in chrome.storage.session
   { for (const k of Object.keys(mem)) delete mem[k]; const ses = {}; chrome.storage.session = { async get(k) { return k in ses ? { [k]: JSON.parse(JSON.stringify(ses[k])) } : {}; }, async set(o) { Object.assign(ses, JSON.parse(JSON.stringify(o))); } };
-    const mon = vm.runInContext("monthKey()", ctx), full = { month: mon, keys: Array.from({ length: 50 }, (_, i) => "amazon.in:FILL" + i) }, NK = "amazon.in:B0NEWPROD1", seen = () => send({ type: "seen", p: { key: NK, site: "Amazon", url: "https://www.amazon.in/dp/B0NEWPROD1", title: "Thing", image: null, price: 700, mrp: null, src: "dom" } });
-    vm.runInContext("getSession = async () => null;", ctx); mem.usage = full; let r = await seen();
-    ok(!r.limited && !r.error && r.usage === null, "signed out at 50/50: never limited, no usage in the reply: " + JSON.stringify(r).slice(0, 80)); ok(mem.usage.keys.length === 50 && !mem.usage.keys.includes(NK), "signed out: nothing is counted");
-    vm.runInContext('getSession = async () => ({ user: { id: "u1" } });', ctx); r = await seen(); ok(r.limited === true && r.used === 50 && r.limit === 50, "signed in at 50/50: limited: " + JSON.stringify(r));
-    ok((await send({ type: "pass" })) === true && mem.lookupPass.uid === "u1" && mem.lookupPass.day === vm.runInContext("dayKey()", ctx), "pass is stored for this account and today");
-    r = await seen(); ok(!r.limited && r.it && r.usage.used === 50 && mem.usage.keys.length === 50, "after Pass this time the product shows and is still not counted: " + JSON.stringify(r).slice(0, 80));
-    vm.runInContext('getSession = async () => ({ user: { id: "u2" } });', ctx); ok((await seen()).limited === true, "another account does not inherit the pass");
-    vm.runInContext('getSession = async () => ({ user: { id: "u1" } });', ctx); mem.lookupPass = { uid: "u1", day: "2000-01-01" }; ok((await seen()).limited === true, "yesterday's pass is over: the card returns");
-    vm.runInContext("getSession = async () => null;", ctx); ok((await send({ type: "pass" })).error === "signin", "pass needs a session");
+    const NK = "amazon.in:B0NEWPROD1", seen = () => send({ type: "seen", p: { key: NK, site: "Amazon", url: "https://www.amazon.in/dp/B0NEWPROD1", title: "Thing", image: null, price: 700, mrp: null, src: "dom" } });
+    vm.runInContext('getSession = async () => ({ user: { id: "u1" } });', ctx); mem.usage = { month: new Date().toISOString().slice(0, 7), keys: Array.from({ length: 50 }, (_, i) => "amazon.in:FILL" + i) };
+    const r = await seen(); ok(!("limited" in r) && !("usage" in r) && !r.error && r.it && mem.usage.keys.length === 50, "signed in after 50 lookups: the product opens and nothing is counted: " + JSON.stringify(r).slice(0, 80));
+    ok((await send({ type: "pass" })).error === "rejected" && !("lookupPass" in mem), "the pass message no longer exists");
     ok((await send({ type: "nudge", key: NK, act: "asked" })) === true && (await seen()).nudge.asked === true && (await seen()).nudge.dismissed === false, "asking for sign-in is remembered per product and does not dismiss");
     ok((await send({ type: "nudge", key: NK, act: "dismiss" })) === true && (await seen()).nudge.dismissed === true && (await seen()).nudge.asked === true, "dismissing the alert nudge is remembered for the session");
     { const o = await send({ type: "seen", p: { key: "amazon.in:B0OTHERPRD", site: "Amazon", url: "https://www.amazon.in/dp/B0OTHERPRD", title: "Other", image: null, price: 700, mrp: null, src: "dom" } }); ok(o.nudge.dismissed === true && o.nudge.asked === false, "one Not now hides the nudge on every product for the session; the sign-in ask stays per product"); }
     for (let i = 0; i < 230; i++) await send({ type: "nudge", key: "amazon.in:EV" + i, act: "asked" }); ok(Object.keys(ses.nudge).length <= 201 && ses.nudge["amazon.in:EV229"].a === 1 && ses.nudge["\u0000"] === 1, "eviction is bounded and never drops the key just written or the session-wide flag");
-    // a product already saved (heart / alert) is never locked behind the limit and is not counted
-    vm.runInContext('getSession = async () => ({ user: { id: "u1" } });', ctx); mem.lookupPass = null; mem.usage = full; mem.items = { "amazon.in:B0SAVED0001": { site: "Amazon", title: "Saved", wish: true, hist: [[Date.now() - 36e5, 700]] } };
-    r = await send({ type: "seen", p: { key: "amazon.in:B0SAVED0001", site: "Amazon", url: "https://www.amazon.in/dp/B0SAVED0001", title: "Saved", image: null, price: 700, mrp: null, src: "dom" } }); ok(!r.limited && r.it && r.usage.used === 50 && mem.usage.keys.length === 50 && !mem.usage.keys.includes("amazon.in:B0SAVED0001"), "saved item at 50/50 opens and is not counted: " + JSON.stringify(r).slice(0, 80));
-    mem.items["amazon.in:B0SAVED0001"] = { site: "Amazon", title: "Saved", hist: [[Date.now() - 36e5, 700]] }; r = await send({ type: "seen", p: { key: "amazon.in:B0SAVED0001", site: "Amazon", url: "https://www.amazon.in/dp/B0SAVED0001", title: "Saved", image: null, price: 700, mrp: null, src: "dom" } }); ok(r.limited === true, "a merely viewed (unsaved) item is limited");
     for (const k of Object.keys(mem)) delete mem[k]; }
   console.log(`tracker: ${n} passed, 0 failed`);
 })().catch(e => { console.error(e); process.exit(1); });

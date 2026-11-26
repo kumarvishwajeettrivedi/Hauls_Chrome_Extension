@@ -102,6 +102,13 @@ function mergeHistory(local, rows) {
 // ---- trap-price editing + history ranges (pure, unit-tested) ----
 // Step grows with the price so +/- feels right: ~0.5-1% of the price, rounded to a "nice" rupee amount.
 function trapStep(price) { return price < 100 ? 1 : price < 500 ? 5 : price < 2000 ? 10 : price < 10000 ? 50 : price < 50000 ? 100 : 500; }
+// How far a product is from its first verdict (analysis.js coverage: 3 price checks over 7 days) and when that can happen at the earliest.
+function earlyProgress(hist, now = Date.now()) {
+  const recent = hist.filter(h => h[0] >= now - 90 * 864e5), first = recent.length ? recent[0][0] : now, checks = Math.min(3, recent.length), days = Math.min(7, Math.floor((now - first) / 864e5));
+  return { checks, days, eta: Math.max(first + 7 * 864e5, now + (3 - checks) * 3 * 864e5) };
+}
+// Suggested alert price: just above the lowest price seen (so it can actually be reached), always below today's price; 5% under today when nothing lower is known.
+function alertStart(low, price) { if (!(low > 0 && low < price)) return Math.max(1, Math.floor(price * 0.95)); const near = Math.round(low * 1.03); return near < price ? near : Math.max(1, Math.min(Math.round(low), Math.ceil(price) - 1)); }
 // Validates a typed/stepped trap price against the current price. Returns { ok, value, msg }.
 function validateTrap(raw, price) {
   const v = typeof raw === "number" ? raw : parseFloat(String(raw).replace(/[₹,\s]/g, ""));
@@ -168,9 +175,6 @@ function safeItems(raw) {
 const featureOff = (flags, name) => !!(flags && Array.isArray(flags.disabled_features) && flags.disabled_features.includes(name));
 const safeOutbox = raw => (Array.isArray(raw) ? raw : []).filter(o => o && typeof o === "object" && (o.t === "watch" || (o.t === "obs" && Number.isFinite(o.at) && Number.isFinite(o.price) && o.price > 0 && o.price < 1e7) || (o.t === "chart" && Array.isArray(o.series) && o.series.length >= 2 && o.series.length <= 130 && o.series.every(q => Array.isArray(q) && q.length === 2 && isFinite(q[0]) && isFinite(q[1])))) && typeof o.key === "string" && o.key.length <= 200).map(o => (typeof o.id === "string" && o.id ? o : { ...o, id: _uid() })).slice(-500);
 const safeUsage = raw => raw && typeof raw === "object" && typeof raw.month === "string" && Array.isArray(raw.keys) ? { month: raw.month, keys: raw.keys.filter(k => typeof k === "string").slice(0, 5000) } : null;
-// "Pass this time" (signed-in free users over the monthly lookup limit): the person's own choice to keep browsing for the rest of the LOCAL day. Remembered per account; tomorrow the limit card returns while they are still over it.
-const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-const passOk = (pass, uid, now = new Date()) => !!uid && !!pass && typeof pass === "object" && pass.uid === uid && pass.day === dayKey(now);
 // The Product tab's heart/trap must mirror the stored watchlist (it changes from the Watchlist tab, another tab, or a sync). Missing item = not wished, no trap.
 function withStoredFlags(it, items, key) { const st = (items && items[key]) || {}, o = { ...it, wish: !!st.wish }; if (st.target) o.target = st.target; else delete o.target; return o; }
 // S6: what an open panel should do about a storage change made elsewhere (another tab, a sync, the popup). Never rebuilds the panel under a typing user.
@@ -218,4 +222,4 @@ const locConsistent = (loc, centroid, maxKm = 40) => !loc || !centroid || typeof
 const canRedraw = ({ open, tab, typing }) => !!open && tab === "product" && !typing;
 // Pincode field next to "Use my location": clean = nothing to save, dirty = a different valid pincode waiting for the sync icon, bad = not 6 digits.
 const pinFieldState = (draft, saved) => { const d = String(draft == null ? "" : draft).trim(); return !PIN6.test(d) ? "bad" : d === saved ? "clean" : "dirty"; };
-if (typeof module !== "undefined") module.exports = { planOf, cleanText, cleanUrl, okKey, featureOff, pinFieldState, canRedraw, MAX_PLACES, safePlaces, addPlace, updatePlace, removePlace, placeForPin, distKm, locConsistent, sortGrocery, packChips, filterPack, withStoredFlags, liveUpdate, safeItem, safeItems, safeOutbox, safeUsage, dayKey, passOk, cleanProduct, trapStep, validateTrap, sliceHistory, downsample, notchAmount, mergeHistory, smartLinks, parsePack, unitPrice, SITES, siteFor, num, parseLd, addPoint, stats };
+if (typeof module !== "undefined") module.exports = { planOf, cleanText, cleanUrl, okKey, featureOff, pinFieldState, canRedraw, MAX_PLACES, safePlaces, addPlace, updatePlace, removePlace, placeForPin, distKm, locConsistent, sortGrocery, packChips, filterPack, withStoredFlags, liveUpdate, safeItem, safeItems, safeOutbox, safeUsage, cleanProduct, trapStep, alertStart, earlyProgress, validateTrap, sliceHistory, downsample, notchAmount, mergeHistory, smartLinks, parsePack, unitPrice, SITES, siteFor, num, parseLd, addPoint, stats };

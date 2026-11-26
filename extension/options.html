@@ -1,115 +1,153 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HAULS settings</title><meta name="color-scheme" content="only light">
 <style>
-html{color-scheme:only light}body{background:#F4F1FF}
-:root{--ink:#131316;--blue:#0754F8;--mint:#19E68C;--yellow:#FFD93D;--lav:#E9E3FF;--line:#E4E0F3;--chip:#F7F7F7;--mute:#545459}
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:500 15px/1.5 "Be Vietnam Pro",system-ui,sans-serif;color:var(--ink)}
-header{background:var(--blue);color:#fff;padding:22px 20px}header>div{max-width:680px;margin:0 auto;display:flex;align-items:center;gap:12px}
-.logo{width:44px;height:44px;border-radius:50%;box-shadow:0 0 0 3px #fff,3px 3px 0 3px rgba(0,0,0,.3);flex:none}.logo svg{width:100%;height:100%;display:block}
-h1{margin:0;font-size:24px;font-weight:800;flex:1}
-main{max-width:680px;margin:0 auto;padding:22px 20px 50px;display:grid;gap:16px}
-.card{background:#fff;border:2px solid var(--ink);border-radius:18px;box-shadow:3px 3px 0 var(--ink);padding:18px}
-.card h2{margin:0;font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.card p{margin:6px 0;color:var(--mute)}
-.sub{margin:2px 0 0;color:var(--mute);font-size:14px}.meta{font-size:13px;color:var(--mute)}
-button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 18px;border-radius:99px;background:var(--ink);color:#fff;font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase;box-shadow:3px 3px 0 var(--mint)}
-button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--mint)}button.ghost{background:var(--chip);color:var(--ink);box-shadow:none;border:2px solid var(--ink)}button.ghost:active{transform:none}
-button.back{background:#fff;color:var(--ink);box-shadow:none;border:2px solid var(--ink);min-height:36px;padding:0 14px}button.tourbtn{background:var(--yellow);color:var(--ink);box-shadow:none;border:2px solid var(--ink);min-height:36px;padding:0 14px}
-button:focus-visible,summary:focus-visible,a:focus-visible,.sw input:focus-visible+.knobtrack{outline:3px solid var(--blue);outline-offset:2px}
-.pill{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12px;font-weight:800;border:2px solid var(--ink);background:var(--chip);color:var(--ink)}.pill.on{background:var(--mint)}.pill.rec{background:var(--yellow)}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
-.srow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:11px 0;border-top:2px dashed var(--line)}.srow:first-of-type{border-top:0}.srow b{min-width:110px;font-weight:800}.srow button{min-height:36px;padding:0 14px}
-pre{white-space:pre-wrap;word-break:break-word;background:var(--chip);border:2px solid var(--ink);border-radius:12px;padding:12px;font:12px/1.45 ui-monospace,Menlo,monospace;max-height:320px;overflow:auto;margin:10px 0 0}
+/* Same tokens as theme.js. Type 12/13/15/20, radius 8/14/pill, lines instead of shadows; ink fills the main action. */
+html{color-scheme:only light}body{background:#F5F6FA}
+:root{--ink:#131316;--blue:#0754F8;--mint:#19E68C;--mint-soft:#E2FBF0;--yellow:#FFD93D;--wash:#EEF3FF;--line:#E3E3EA;--line-2:#8E8E99;--chip:#F4F4F7;--mute:#545459;
+  --t1:12px;--t2:13px;--t3:15px;--t4:20px;--r-s:8px;--r-m:14px;--r-pill:99px;--e-float:0 8px 28px rgba(19,19,22,.18)}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:500 var(--t3)/1.5 "Be Vietnam Pro",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}b{font-weight:700}
+header{background:var(--blue);color:#fff;padding:20px 16px}header>div{max-width:648px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 2px #fff;flex:none}.logo svg{width:100%;height:100%;display:block}
+h1{margin:0;font-size:var(--t4);font-weight:800;flex:1}
+main{max-width:680px;margin:0 auto;padding:24px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r-m);padding:20px}
+.card h3{margin:20px 0 0;font-size:var(--t3);font-weight:700}.card h2{margin:0;font-size:var(--t4);font-weight:700;line-height:1.3;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.card p{margin:8px 0;color:var(--mute);font-size:var(--t2)}#cfp p{font-size:var(--t3)}
+.card .sub{margin:4px 0 0;color:var(--mute);font-size:var(--t2)}.card .meta{font-size:var(--t2);color:var(--mute)}.card p:empty{margin:0}/* kept in the tree so status messages are announced */
+button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 18px;border-radius:var(--r-pill);background:var(--ink);color:#fff;border:1px solid var(--ink);font-weight:700;font-size:var(--t2);text-align:center;transition:background .15s,transform .12s}
+button:hover{background:#2E2E35}button:active{transform:scale(.97)}button:disabled{cursor:default;opacity:.55}
+button.ghost,button.back{background:#fff;color:var(--ink);border-color:var(--line-2);font-weight:600}button.ghost:hover,button.back:hover{background:var(--chip);border-color:var(--ink)}
+button.back{min-height:36px;padding:0 14px}button.tourbtn{background:var(--yellow);color:var(--ink);border-color:var(--yellow);min-height:36px;padding:0 14px}button.tourbtn:hover{background:#F5CB1F}
+button:focus-visible,summary:focus-visible,a:focus-visible,.sw input:focus-visible+.knobtrack{outline:3px solid var(--blue);outline-offset:2px}header button:focus-visible{outline-color:#fff}
+/* status pills read as labels, not buttons: no outline */
+.pill{display:inline-block;padding:2px 10px;border-radius:var(--r-pill);font-size:var(--t1);font-weight:600;line-height:1.6;background:var(--chip);color:var(--ink);white-space:nowrap}.pill.on{background:var(--mint-soft)}.pill.rec{background:var(--yellow)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.srow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}.srow:first-of-type{border-top:0}.srow b{min-width:110px;font-weight:700}.srow button{min-height:36px;padding:0 14px}
 /* toggle switch with a visible On/Off */
-.sw{display:inline-flex;align-items:center;gap:10px;cursor:pointer;flex:none;position:relative}.sw input{position:absolute;opacity:0;width:1px;height:1px}
-.knobtrack{width:56px;height:32px;border-radius:99px;border:2px solid var(--ink);background:var(--chip);position:relative;transition:background .35s}.knobtrack::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--ink);transition:transform .35s cubic-bezier(.4,0,.2,1)}
-.sw input:checked+.knobtrack{background:var(--mint)}.sw input:checked+.knobtrack::after{transform:translateX(24px)}
-.onoff{font-weight:800;font-size:13px;min-width:26px}.onoff::after{content:"Off"}.sw input:checked~.onoff::after{content:"On"}
-.top{display:flex;align-items:center;gap:14px;justify-content:space-between}.top>div:first-child{min-width:0}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;flex:none;position:relative}.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.knobtrack{width:48px;height:28px;border-radius:var(--r-pill);border:1.5px solid var(--line-2);background:#fff;position:relative;transition:background .25s,border-color .25s}.knobtrack::after{content:"";position:absolute;top:3.5px;left:3.5px;width:18px;height:18px;border-radius:50%;background:var(--line-2);transition:transform .25s cubic-bezier(.2,.8,.2,1),background .25s}
+.sw input:checked+.knobtrack{background:var(--mint);border-color:var(--ink)}.sw input:checked+.knobtrack::after{transform:translateX(20px);background:var(--ink)}
+.onoff{font-weight:700;font-size:var(--t2);min-width:26px}.onoff::after{content:"Off"}.sw input:checked~.onoff::after{content:"On"}
+.top{display:flex;align-items:flex-start;gap:16px;justify-content:space-between}.top>div:first-child{min-width:0}
 /* hero card: Amazon price history */
-.hero{background:var(--lav)}.hero .stat{margin-top:12px;padding:10px 12px;background:#fff;border:2px solid var(--ink);border-radius:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hero{background:var(--wash);border-color:#CFDCFB}.hero .stat{margin-top:12px;padding:10px 12px;background:#fff;border-radius:var(--r-s);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .hero .stat .srow{border:0;padding:0}
 /* get started */
-.start h2{justify-content:space-between}.bar{height:10px;border:2px solid var(--ink);border-radius:99px;background:#fff;margin:10px 0 14px;overflow:hidden}.bar i{display:block;height:100%;background:var(--mint);width:0;transition:width .4s}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.step{border:2px solid var(--ink);border-radius:16px;padding:10px;background:#fff;display:grid;gap:6px;align-content:start;position:relative}.step.done{background:#E8FBF2}
-.step .n{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font:800 12px/24px system-ui;text-align:center}.step.done .n{background:var(--mint);color:var(--ink)}
-.step svg{width:100%;height:92px;display:block}.step b{font-size:14px}.step small{color:var(--mute);font-size:12px;line-height:1.3}
-.step button{min-height:32px;padding:0 12px;font-size:11px;justify-self:start}
-@media (max-width:560px){.steps{grid-template-columns:1fr}.step svg{height:80px}}
+.start h2{justify-content:space-between;flex-wrap:nowrap}.start h2 button{font-size:var(--t1)}.bar{height:6px;border-radius:var(--r-pill);background:var(--line);margin:12px 0;overflow:hidden}.bar i{display:block;height:100%;background:var(--mint);width:0;transition:width .4s}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.step .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--wash,#EEF3FF);color:var(--ink);margin-bottom:4px}.step .ic svg{width:22px;height:22px}.step .i-done{display:none}.step.done .ic{background:#0A6B39;color:#fff}.step.done .i-step{display:none}.step.done .i-done{display:block}
+#st2 .ic{background:#EFEBFF}#st3 .ic{background:#FFF1BF}#st2.done .ic,#st3.done .ic{background:#0A6B39}
+.step{border:1px solid var(--line);border-radius:var(--r-s);padding:12px;background:#fff;display:flex;flex-direction:column;gap:6px;position:relative}.step.done{background:var(--mint-soft);border-color:transparent}
+.step button{min-height:32px;padding:0 14px;font-size:var(--t1);align-self:flex-start;margin-top:auto}
+#cfp p{margin:8px 0}
+summary{font-weight:700}
+footer{line-height:1.5}
+@media (max-width:560px){.card{padding:16px}.steps{grid-template-columns:1fr}button,button.back,button.tourbtn,.srow button,.step button,.tour-tip .acts button,.tour-tip .skip,summary,.sw{min-height:44px}summary{line-height:44px}}
 /* animated scenes */
-.a-tg{animation:tg 4.8s cubic-bezier(.45,0,.25,1) infinite}@keyframes tg{0%,25%{transform:translateX(0)}45%,85%{transform:translateX(24px)}100%{transform:translateX(0)}}
-.a-bg{animation:bg 4.8s ease-in-out infinite}@keyframes bg{0%,25%{fill:#F7F7F7}45%,85%{fill:#19E68C}100%{fill:#F7F7F7}}
-.a-ptr{animation:ptr 4.8s cubic-bezier(.45,0,.25,1) infinite}@keyframes ptr{0%{transform:translate(0,14px)}25%{transform:translate(0,0)}35%{transform:translate(0,3px)}50%,85%{transform:translate(0,0)}100%{transform:translate(0,14px)}}
-.a-ring{transform-origin:center;transform-box:fill-box;animation:ring 3.2s ease-out infinite}@keyframes ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.7);opacity:0}}
 .a-pop{transform-origin:center;transform-box:fill-box;animation:pop 3.6s ease-in-out infinite}@keyframes pop{0%,40%{transform:scale(1);fill:#fff}55%{transform:scale(1.3);fill:#FF4D6D}75%,100%{transform:scale(1);fill:#FF4D6D}}
 .a-bounce{animation:bounce 2.4s ease-in-out infinite}@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 /* tour */
-.tour-dim{position:fixed;inset:0;z-index:50}.tour-spot{position:fixed;z-index:51;border-radius:18px;box-shadow:0 0 0 9999px rgba(19,19,22,.55);border:3px solid var(--yellow);pointer-events:none;transition:left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),width .8s cubic-bezier(.4,0,.2,1),height .8s cubic-bezier(.4,0,.2,1);animation:fadein .9s ease both}@keyframes fadein{from{opacity:0}to{opacity:1}}
-.tour-tip{position:fixed;z-index:52;width:min(330px,calc(100vw - 24px));background:#fff;border:2px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);padding:14px;transition:opacity .5s ease,transform .5s ease,top .8s cubic-bezier(.4,0,.2,1),left .8s cubic-bezier(.4,0,.2,1)}.tour-tip.hide{opacity:0;transform:translateY(8px)}.tour-tip h3{margin:0 0 4px;font-size:16px}.tour-tip p{margin:0 0 12px;color:var(--mute)}
-.tour-tip .dots{display:flex;gap:6px;margin-bottom:10px}.tour-tip .dots i{width:9px;height:9px;border-radius:50%;border:2px solid var(--ink);background:#fff}.tour-tip .dots i.on{background:var(--ink)}
-.tour-tip .acts{display:flex;gap:8px;justify-content:flex-end;align-items:center}.tour-tip .acts button{white-space:nowrap}.tour-tip .skip{margin-right:auto;color:var(--mute);font-size:12px;text-transform:none;letter-spacing:0;background:none;box-shadow:none;min-height:30px;padding:0}
-.tour-hand{position:fixed;z-index:53;font-size:30px;pointer-events:none;transition:left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),opacity .5s;animation:bounce 2s ease-in-out infinite}
+.tour-dim{position:fixed;inset:0;z-index:50}.tour-spot{position:fixed;z-index:51;border-radius:var(--r-m);box-shadow:0 0 0 9999px rgba(19,19,22,.55);border:3px solid var(--yellow);pointer-events:none;transition:left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),width .8s cubic-bezier(.4,0,.2,1),height .8s cubic-bezier(.4,0,.2,1);animation:fadein .9s ease both}@keyframes fadein{from{opacity:0}to{opacity:1}}
+.tour-tip{position:fixed;z-index:52;width:min(330px,calc(100vw - 24px));background:#fff;border-radius:var(--r-m);box-shadow:var(--e-float);padding:16px;transition:opacity .5s ease,transform .5s ease,top .8s cubic-bezier(.4,0,.2,1),left .8s cubic-bezier(.4,0,.2,1)}.tour-tip.hide{opacity:0;transform:translateY(8px)}.tour-tip h3{margin:0 0 4px;font-size:var(--t3)}.tour-tip p{margin:0 0 12px;color:var(--mute)}
+.tour-tip .dots{display:flex;gap:6px;margin-bottom:10px}.tour-tip .dots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink);background:#fff}.tour-tip .dots i.on{background:var(--ink)}
+.tour-tip .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}.tour-tip .acts button{white-space:nowrap}.tour-tip .skip{margin-right:auto;color:var(--mute);font-size:var(--t1);background:none;border:0;min-height:32px;padding:0;text-decoration:underline}.tour-hand svg{width:32px;height:32px;fill:#fff}
+.tour-hand{position:fixed;z-index:53;width:32px;height:32px;color:#131316;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #fff);pointer-events:none;transition:left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),opacity .5s;animation:bounce 2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.swrow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}.swrow:first-of-type{border-top:0}.swtext b{display:block;font-weight:700}.swtext .sub{display:block;margin:2px 0 0}.swrow .sw input:disabled~.knobtrack{opacity:.5}
+.ric{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--wash,#EEF3FF);color:var(--ink)}.ric svg{width:20px;height:20px}
+.spark{display:block;width:100%;height:64px;margin-top:12px;background:#fff;border-radius:var(--r-s)}.spark polyline{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:100;animation:draw 4s ease-in-out infinite}@keyframes draw{0%{stroke-dashoffset:100}55%,100%{stroke-dashoffset:0}}
+.foot{max-width:680px;margin:0 auto;padding:8px 20px 28px;font-size:12px;color:var(--mute)}.foot-top{display:flex;align-items:center;gap:8px;padding:16px 0 12px;border-top:1px solid var(--line)}.foot-top b{font-size:var(--t3);color:var(--ink)}.foot-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}.foot-row a{display:inline-flex;align-items:center;min-height:44px;margin-right:16px;color:var(--ink);font-weight:700;text-decoration:none}.foot-row a:hover{text-decoration:underline}#ver:empty{display:none}
+@media (prefers-reduced-motion:reduce){.spark polyline{animation:none}}
+.consent ul{margin:12px 0;padding-left:20px;display:grid;gap:8px;font-size:var(--t2)}.consent li{color:var(--ink)}.consent a{color:var(--ink);font-weight:700}body.noconsent main>section:not(#consent):not(#s-data):not(#confirm){display:none!important}body.noconsent #dropbox{display:none!important}
 </style>
 <header><div><span class="logo" id="logo"></span><h1>Settings</h1><button id="tour" class="tourbtn" title="A 30-second walkthrough">Take the tour</button></div></header>
 <main>
-  <section class="card" id="stale" hidden><h2>HAULS needs a reload</h2><p>The background part is out of date, so some buttons will fail.</p><div class="row"><button id="reload">Reload HAULS</button></div></section>
+  <section class="card consent" id="consent" hidden aria-labelledby="consenth">
+    <h2 id="consenth">Before HAULS starts</h2>
+    <p>HAULS stays off until you agree. Here is what it does with your data.</p>
+    <ul>
+      <li><b>Reads shop pages you open.</b> Product title, price, seller and ratings, kept in this browser.</li>
+      <li><b>Compares prices.</b> Sends the product's name to Amazon, Flipkart, Myntra and Reliance Digital, and to brand websites if you allow them (or allow all websites for independent stores). You can switch this off.</li>
+      <li><b>Checks prices again.</b> For saved and recently viewed products, while your browser is open.</li>
+      <li><b>Only if you sign in:</b> keeps your watchlist and settings in your HAULS account. Sharing prices is a separate switch, off by default.</li>
+      <li><b>No ads. Your data is never sold.</b> <a href="https://hauls.in/privacy" target="_blank" rel="noopener">Privacy policy</a></li>
+    </ul>
+    <div class="row"><button id="agree">Agree and continue</button><button id="later" class="ghost">Not now</button></div>
+    <p id="consentmsg" role="status" class="meta"></p>
+  </section>
 
-  <section class="card" id="confirm" hidden><h2 id="cfh"></h2><p id="cfp"></p><div class="row"><button id="cfgo"></button><button id="cfno" class="ghost">Cancel</button></div><p id="cfmsg" role="status" class="meta"></p></section>
+  <section class="card" id="stale" hidden><h2>HAULS needs a reload</h2><p>HAULS was updated. Some buttons will not work until it reloads.</p><div class="row"><button id="reload">Reload HAULS</button></div></section>
+
+  <section class="card" id="confirm" aria-labelledby="cfh" hidden><h2 id="cfh"></h2><div id="cfp"></div><div class="row"><button id="cfgo"></button><button id="cfno" class="ghost">Cancel</button></div><p id="cfmsg" role="status" class="meta"></p></section>
 
   <section class="card start" id="start" hidden>
-    <h2><span>Get started <span class="pill" id="startcount">0 of 3</span></span><button class="ghost" id="starthide" style="min-height:30px;padding:0 12px;font-size:11px">Hide</button></h2>
+    <h2><span>Get started <span class="pill" id="startcount">0 of 3</span></span><button class="ghost" id="starthide" style="padding:0 12px;font-size:12px">Hide</button></h2>
     <div class="bar" aria-hidden="true"><i id="startbar"></i></div>
+    <p>Three quick steps. After them, open a product on Amazon.in, Flipkart or Myntra and click the HAULS tab on the right edge.</p>
     <div class="steps">
-      <div class="step" id="st1"><span class="n">1</span>
-        <svg viewBox="0 0 160 92" aria-hidden="true"><rect x="38" y="32" width="84" height="28" rx="14" fill="#fff" stroke="#131316" stroke-width="3"/><rect class="a-bg" x="40" y="34" width="80" height="24" rx="12" fill="#F7F7F7"/><g class="a-tg"><circle cx="53" cy="46" r="9" fill="#131316"/></g><g class="a-ptr"><path d="M110 70 l0 -16 l5 4 l4 -3 l3 12 z" fill="#FFD93D" stroke="#131316" stroke-width="2.5" stroke-linejoin="round"/></g></svg>
+      <div class="step" id="st1"><span class="ic"><svg class="i-step" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="m19 9-5 5-4-4-3 3" /></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></svg></span>
         <b>Turn on Amazon history</b><small>One switch below. It fetches real price charts for you.</small><button id="st1go">Show me</button></div>
-      <div class="step" id="st2"><span class="n">2</span>
-        <svg viewBox="0 0 160 92" aria-hidden="true"><rect x="22" y="10" width="116" height="72" rx="10" fill="#fff" stroke="#131316" stroke-width="3"/><rect x="34" y="22" width="40" height="30" rx="6" fill="#E9E3FF" stroke="#131316" stroke-width="2"/><rect x="82" y="24" width="44" height="6" rx="3" fill="#131316"/><rect x="82" y="36" width="30" height="6" rx="3" fill="#C9C4DA"/><circle class="a-ring" cx="128" cy="68" r="10" fill="none" stroke="#19E68C" stroke-width="3"/><circle cx="128" cy="68" r="8" fill="#0754F8" stroke="#131316" stroke-width="2"/><g class="a-ptr"><path d="M112 86 l0 -14 l5 4 l4 -3 l3 11 z" fill="#FFD93D" stroke="#131316" stroke-width="2.5" stroke-linejoin="round"/></g></svg>
-        <b>Open any product</b><small>On Amazon, Flipkart or Myntra, click the HAULS tab on the right edge.</small></div>
-      <div class="step" id="st3"><span class="n">3</span>
-        <svg viewBox="0 0 160 92" aria-hidden="true"><circle class="a-ring" cx="80" cy="46" r="18" fill="none" stroke="#FF4D6D" stroke-width="3"/><path class="a-pop" d="M80 66 C54 50 56 30 70 30 C76 30 80 35 80 38 C80 35 84 30 90 30 C104 30 106 50 80 66 Z" fill="#fff" stroke="#131316" stroke-width="3" stroke-linejoin="round"/><g class="a-bounce"><circle cx="124" cy="22" r="9" fill="#FFD93D" stroke="#131316" stroke-width="2.5"/><path d="M124 17 v6 M124 26 v0" stroke="#131316" stroke-width="2.5" stroke-linecap="round"/></g></svg>
-        <b>Heart it to watch</b><small>HAULS then watches the price and sends an alert when it drops.</small></div>
+      <div class="step" id="st2"><span class="ic"><svg class="i-step" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></svg></span>
+        <b>Sign in for alerts</b><small id="st2text">Alerts need a Google sign-in. Press the button and choose your Google account.</small><button id="st2go" hidden aria-label="Sign in with Google">Sign in</button></div>
+      <div class="step" id="st3"><span class="ic"><svg class="i-step" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M22 8c0-2.3-.8-4.3-2-6" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /><path d="M4 2C2.8 3.7 2 5.7 2 8" /></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></svg></span>
+        <b>Send a test alert</b><small>Check that notifications reach you. Then open a product and tap its heart.</small><button id="st3go">Send test alert</button></div>
     </div>
+    <p id="startmsg" role="status" class="meta"></p>
   </section>
 
   <section class="card hero" id="s-history" data-tour="1">
-    <div class="top"><div><h2>Amazon price history <span class="pill rec">Recommended</span></h2><p class="sub">Reads Amazon's own price chart so you see the real history from day one.</p></div>
+    <div class="top"><div><h2>Amazon price history <span class="pill rec">Recommended</span></h2><p class="sub">A year of Amazon prices, from day one.</p></div>
       <label class="sw" title="Read Amazon's price history automatically"><input type="checkbox" id="ahauto" aria-label="Read Amazon's price history automatically"><span class="knobtrack"></span><span class="onoff"></span></label></div>
-    <p class="meta">Needs you signed in to Amazon. When you open a product, HAULS opens Amazon's price history for a few seconds, reads it once, and closes it. While you are away it also reads one watched product at a time in a small corner window.</p>
-    <div class="stat"><div id="hstat" style="display:contents"></div><button id="abgrun" class="ghost" style="margin-left:auto">Read now</button></div>
+    <svg class="spark" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true"><polyline points="12,62 80,62 80,36 160,36 160,48 250,48 250,18 360,18 360,42 450,42 450,26 588,26" pathLength="100"/></svg>
+    <p class="meta">On a product you open, HAULS reads Amazon's own price history for a few seconds. No window pops up. Needs Amazon sign-in.</p>
+    <div class="stat"><div id="hstat" style="display:contents"></div></div>
     <p id="hmsg" role="status" class="meta"></p>
   </section>
 
   <section class="card" id="s-track" data-tour="2">
-    <h2>Price checks</h2><p class="sub">Only while the browser is open, HAULS re-reads the prices of items on your watchlist. Alerts need this.</p>
+    <h2>Price checks and alerts</h2><p class="sub">Watchlist and recently viewed prices are re-read about every 3 days while your browser is open, so an alert can be up to 3 days late.</p>
+    <div class="srow" id="s-signin"><div style="flex:1;min-width:200px"><b>Sign in for alerts</b><p class="sub" id="signsub" style="margin:2px 0 0">Saving a product and setting a price alert need a Google sign-in.</p></div><button id="signin" hidden>Sign in with Google</button></div>
+    <p id="signmsg" role="status" class="meta"></p>
     <div id="trk"></div>
     <p id="tmsg" role="status" class="meta"></p>
-    <div class="row"><button id="trkrun" class="ghost">Check now</button><button id="testalert" class="ghost">Send test alert</button></div>
+    <div class="row" id="s-test"><button id="trkrun" class="ghost">Check now</button><button id="testalert" class="ghost">Send test alert</button></div>
+  </section>
+
+  <section class="card" id="s-panel">
+    <h2>HAULS on shop pages</h2>
+    <label class="srow" style="cursor:pointer;border-top:0"><span style="flex:1;min-width:200px"><b>Show HAULS on shop pages</b><span class="sub" style="display:block;margin:2px 0 0">The HAULS tab on the right edge. Turn this off to hide it on every site.</span></span><span class="sw"><input type="checkbox" id="overlay" checked><span class="knobtrack"></span><span class="onoff" aria-hidden="true"></span></span></label>
+    <h3>Hidden sites</h3>
+    <div id="hidden"></div>
   </section>
 
   <section class="card" id="s-stores" data-tour="3">
-    <h2>More stores <span class="pill">Optional</span></h2>
-    <div class="srow" style="border-top:0"><div style="flex:1;min-width:200px"><b style="min-width:0">Independent stores</b><p class="sub" style="margin:2px 0 0">boAt, Mamaearth and other brand sites. Chrome asks first.</p></div><span class="pill" id="state">checking…</span><button id="on">Turn on</button><button id="off" class="ghost" hidden>Turn off</button></div>
+    <h2>Compare in more places</h2>
+    <label class="swrow"><span class="ric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></svg></span><span class="swtext"><b>Compare automatically</b><span class="sub" id="cmpnote">The product's name goes to Amazon, Flipkart, Myntra and Reliance Digital (not the shop you're on), and to the brand's own website if that is on. Turn this off to search only when you ask.</span></span><span class="sw"><input type="checkbox" id="autocmp" checked><span class="knobtrack"></span><span class="onoff" aria-hidden="true"></span></span></label>
+    <label class="swrow"><span class="ric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /><circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></svg></span><span class="swtext"><b>Brand websites</b><span class="sub" id="bnote">140 brands, such as boAt, Noise and Mamaearth. Chrome asks first.</span></span><span class="sw"><input type="checkbox" id="brandsw"><span class="knobtrack"></span><span class="onoff" aria-hidden="true"></span></span></label>
+    <p id="bmsg" role="status" class="meta"></p>
+    <label class="swrow"><span class="ric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0" /><path d="M3.103 6.034h17.794" /><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z" /></svg></span><span class="swtext"><b>Independent stores</b><span class="sub" id="snote">HAULS on other Shopify shops. Needs access to all websites; Chrome asks first.</span></span><span class="sw"><input type="checkbox" id="shopsw"><span class="knobtrack"></span><span class="onoff" aria-hidden="true"></span></span></label>
     <p id="msg" role="status" class="meta"></p>
-    <h2 style="margin-top:14px">Grocery</h2>
-    <p class="sub">Pincode: <b id="pinval">…</b> (change it in the HAULS panel, Grocery tab). Connect a store once so HAULS can read its prices.</p>
+    <div id="groc"><h2 style="margin-top:14px">Grocery</h2>
+    <p class="sub">Pincode: <b id="pinval">…</b> (change it in the panel's Grocery tab). Connect a store once.</p>
+    <p class="sub">A check opens the store in a background tab for a few seconds. Your tab stays in front.</p>
     <div id="stores"></div>
-    <p id="smsg" role="status"></p>
-    <pre id="report" hidden></pre>
-    <div class="row"><button id="copy" class="ghost" hidden>Copy report</button></div>
+    <p id="smsg" role="status"></p></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="s-data">
     <h2>Your data</h2>
-    <p>Stays in this browser. If you sign in, your watchlist syncs to your account. Delete it from the account button in the HAULS panel.</p>
+    <p id="datasub">Your watchlist, price history, pincode and saved places are stored in this browser.</p>
     <div id="dropbox" hidden><p class="meta" id="dropmsg" role="status" style="font-weight:800;color:var(--ink)"></p><div class="row"><button id="droptry" class="ghost">Try again</button></div></div>
-    <div class="row"><button id="export" class="ghost" hidden>Export my data</button></div><p id="exmsg" role="status" class="meta"></p>
+    <div class="row"><button id="export" class="ghost" hidden>Export my data</button><button id="erase" class="ghost" hidden>Erase data on this device</button><button id="delcloud" class="ghost" hidden>Delete my cloud data</button></div><p id="exmsg" role="status" class="meta"></p>
     <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:800">Advanced</summary>
+      <p>If something is not working, copy the diagnostic report and send it to support. It can include product codes and text from shop pages you tested, so check it before you send it.</p>
       <p id="pmsg" role="status" class="meta"></p>
-      <pre id="preport" hidden></pre>
-      <div class="row"><button id="cc" class="ghost">Reset saved lookups</button><button id="probe" class="ghost">Copy page report</button><button id="pcopy" class="ghost" hidden>Copy again</button><button id="sumcopy" class="ghost">Copy storage summary</button></div>
+      <div class="row"><button id="cc" class="ghost">Clear saved search results</button><button id="diag" class="ghost">Copy diagnostic report</button></div>
     </details>
   </section>
 </main>
-<footer id="ver" style="max-width:680px;margin:0 auto;padding:0 20px 24px;font-size:12px;color:var(--mute)"></footer>
-<script src="probe.js"></script><script src="options.js"></script>
+<footer class="foot">
+  <div class="foot-top"><b>HAULS</b><span id="ver" class="pill"></span></div>
+  <nav class="foot-row" aria-label="About HAULS"><span><a href="https://hauls.in/privacy" target="_blank" rel="noopener">Privacy</a><a href="https://hauls.in" target="_blank" rel="noopener">hauls.in</a></span><span>Built by Vishwajeet</span></nav>
+</footer>
+<template id="ic-pointer"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8" /><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2" /><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1" /><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10" /><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></template>
+<!-- Icons: Lucide 1.80.0 (ISC), see NOTICE -->
+<script src="probe.js"></script><script src="brands.js"></script><script src="options.js"></script>

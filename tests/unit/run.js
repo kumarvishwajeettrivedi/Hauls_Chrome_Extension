@@ -344,7 +344,7 @@ test("an outbox op that would throw on upload (bad time/price) is dropped on rea
   assert.equal(e.run('safeOutbox([{ t: "obs", key: "k", price: 5, at: NaN }, { t: "obs", key: "k", price: "x", at: 1 }, { t: "obs", key: "k", price: 5, at: 1 }]).length'), 1); });
 test("settings from the server: a place list is rebuilt (extra keys and oversize fields never reach storage)", () => { const e = makeEnv();
   const r = e.run(`settingsFromServer({}, { doc: { places: [{ id: "a1", name: "Home\\u202e", pin: "560001", junk: "J".repeat(100000), __proto__x: 1 }] }, stamps: { places: 5 } })`); assert.deepEqual(JSON.parse(JSON.stringify(r.values.places)), [{ id: "a1", name: "Home", pin: "560001" }]); });
-test("planOf lists exactly the tiers of LIMITS; useLookup survives an unknown tier", () => { const A = require("../../extension/analysis.js"), e = makeEnv(); assert.deepEqual(["free", "pro", "max"], Object.keys(A.LIMITS || { free: 1, pro: 1, max: 1 })); for (const p of ["__proto__", "constructor", "", null, 5, "FREE"]) { assert.equal(e.run(`planOf(${JSON.stringify(p)})`), "free"); assert.equal(A.useLookup(null, "k", p).limit, 50); } });
+test("planOf lists exactly the tiers of LIMITS", () => { const A = require("../../extension/analysis.js"), e = makeEnv(); assert.deepEqual(["free", "pro", "max"].map(p => e.run(`planOf(${JSON.stringify(p)})`)), Object.keys(A.LIMITS)); assert.equal(e.run('planOf("__proto__")'), "free"); });
 
 // ---------- G1: dropped sync operations are remembered (and shown), not silent ----------
 test("G1 a poison watch op (4xx) is dropped AND counted in syncDropped; the good op still goes; two drops add up; price points the server refuses are not 'changes'", async () => {

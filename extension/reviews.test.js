@@ -59,13 +59,20 @@ assert.deepStrictEqual(hid([0.08, 0.05, 0.07, 0.20, 0.60]), [], 'polarised-ish b
 assert.ok(hid([0.10, 0.01, 0.02, 0.02, 0.85]).includes('j_shape'), '85% 5-star + 10% 1-star');
 assert.ok(hid([0.01, 0, 0.01, 0.04, 0.94]).includes('all_top'));
 r = R.reviewSignals([], H([0.10, 0.01, 0.02, 0.02, 0.85], 3200));
-assert.strictEqual(r.confidence, 'high'); assert.strictEqual(r.signals[0].basis, 'ratings');
+assert.strictEqual(r.confidence, 'low', 'audit A8: no readable review, so never high'); assert.strictEqual(r.histogramConfidence, 'high'); assert.strictEqual(r.signals[0].basis, 'ratings');
+assert.ok(/^Based on the rating breakdown of 3,200 ratings\. No review text could be read, so wording and dates were not checked\. /.test(r.disclaimer), r.disclaimer);
 assert.ok(/3,200 ratings/.test(r.signals[0].detail) && !/fake/i.test(JSON.stringify(r)));
 r = R.reviewSignals([], H([0.10, 0.01, 0.02, 0.02, 0.85], 10)); assert.strictEqual(r.signals.length, 0, 'tiny aggregate not trusted');
 // text signals stay tied to the sample even with a histogram; sample wording stays 'sample'
 r = R.reviewSignals(d, H([0.05, 0.05, 0.1, 0.3, 0.5], 4000));
 assert.ok(ids(r).includes('repeated_text')); assert.ok(/sample: 10 reviews/.test(r.signals.find((x) => x.id === 'repeated_text').detail));
-assert.strictEqual(r.confidence, 'high'); assert.strictEqual(r.sampleConfidence, 'medium'.replace('medium', 'low'));
+assert.strictEqual(r.confidence, 'low', 'audit A8: overall follows the 10 readable reviews, not the 4,000 ratings'); assert.strictEqual(r.sampleConfidence, 'low');
+assert.ok(/^Based on the rating breakdown of 4,000 ratings and 10 readable reviews\. /.test(r.disclaimer), r.disclaimer);
+r = R.reviewSignals(d.slice(0, 3), H([0.05, 0.05, 0.1, 0.3, 0.5], 4000)); assert.strictEqual(r.confidence, 'low');
+assert.ok(/4,000 ratings\. Only 3 reviews could be read, too few to check wording and dates\. /.test(r.disclaimer), r.disclaimer);
+r = R.reviewSignals(d); assert.ok(/^Based on 10 readable reviews\. /.test(r.disclaimer), r.disclaimer);
+r = R.reviewSignals([mk(5, 'good')], H([0.1, 0.01, 0.02, 0.02, 0.85], 10)); assert.ok(/^Only 1 review could be read, too few to check wording and dates\. /.test(r.disclaimer), 'a 10-rating breakdown is not used, so not named: ' + r.disclaimer);
+assert.ok(/not proof of anything/.test(r.disclaimer));
 
 // ---- readHistogram with a minimal fake DOM
 const el = (o) => Object.assign({ children: [], textContent: '', getAttribute(k) { return (this.attrs || {})[k] || null; } }, o);

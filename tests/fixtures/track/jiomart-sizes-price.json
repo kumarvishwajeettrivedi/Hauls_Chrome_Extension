@@ -1,0 +1,82 @@
+[
+ {
+  "note": "real response of POST /api/service/application/catalog/v1.0/products/sizes/price, trimmed to price fields",
+  "status": 200,
+  "pincode": "400001",
+  "slug": "oppo-k14x-5g-128-gb-4-gb-ram-icy-blue-mobile-phone-mljfiz-73125041",
+  "item": {
+   "price": {
+    "effective": 19999,
+    "marked": 35999,
+    "selling": 21999,
+    "currency_code": "INR",
+    "currency_symbol": "₹"
+   },
+   "quantity": 1019,
+   "seller": {
+    "name": "Reliance Retail Limited"
+   },
+   "discount": "44% OFF"
+  }
+ },
+ {
+  "note": "real response of POST /api/service/application/catalog/v1.0/products/sizes/price, trimmed to price fields",
+  "status": 200,
+  "pincode": "110001",
+  "slug": "oppo-k14x-5g-128-gb-4-gb-ram-icy-blue-mobile-phone-mljfiz-73125041",
+  "item": {
+   "error": "Out of Stock",
+   "slug": "oppo-k14x-5g-128-gb-4-gb-ram-icy-blue-mobile-phone-mljfiz-73125041"
+  }
+ },
+ {
+  "note": "real response of POST /api/service/application/catalog/v1.0/products/sizes/price, trimmed to price fields",
+  "status": 200,
+  "pincode": "999999",
+  "slug": "oppo-k14x-5g-128-gb-4-gb-ram-icy-blue-mobile-phone-mljfiz-73125041",
+  "item": {
+   "error": "Product is not serviceable at given locality",
+   "slug": "oppo-k14x-5g-128-gb-4-gb-ram-icy-blue-mobile-phone-mljfiz-73125041"
+  }
+ },
+ {
+  "note": "real response of POST /api/service/application/catalog/v1.0/products/sizes/price, trimmed to price fields",
+  "status": 200,
+  "pincode": "400001",
+  "slug": "reconnect-10000-mah-power-bank-2-type-a-port-1-type-c-port-10-w-multiple-device-support-short-circuit-protection-auto-usb-detection-auto-cutoff-slim-lightweight-durable-black-mfqiez-7623969",
+  "item": {
+   "price": {
+    "effective": 399,
+    "marked": 990,
+    "selling": 990,
+    "currency_code": "INR",
+    "currency_symbol": "₹"
+   },
+   "quantity": 3,
+   "seller": {
+    "name": "Reliance Retail Limited"
+   },
+   "discount": "59% OFF"
+  }
+ },
+ {
+  "note": "real response of POST /api/service/application/catalog/v1.0/products/sizes/price, trimmed to price fields",
+  "status": 200,
+  "pincode": "400001",
+  "slug": "amul-pasteurised-butter-100-g-mffn7z-7537983",
+  "item": {
+   "error": "Out of Stock",
+   "slug": "amul-pasteurised-butter-100-g-mffn7z-7537983"
+  }
+ },
+ {
+  "note": "real response of POST /api/service/application/catalog/v1.0/products/sizes/price, trimmed to price fields",
+  "status": 200,
+  "pincode": "700001",
+  "slug": "amul-pasteurised-butter-100-g-mffn7z-7537983",
+  "item": {
+   "error": "Out of Stock",
+   "slug": "amul-pasteurised-butter-100-g-mffn7z-7537983"
+  }
+ }
+]

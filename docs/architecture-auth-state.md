@@ -50,7 +50,8 @@ click "Continue with Google"  (user gesture)
 | Storage > 80 % of budget | LRU-evict caches (never class A–D) |
 | Refresh invalid | class A only (soft sign-out) |
 | User taps "Clear cache" | all of class F |
-| Erase-my-data | everything server-linked + local copies |
+| Delete my cloud data | everything server-linked; the local watchlist, history, pincode and places stay |
+| Erase data on this device (signed out) | local watchlist, history, places and caches; switches stay |
 | Inactivity window passed | class A/B + caches |
 
 ## 5. Server side (Supabase + Cloudflare Worker)

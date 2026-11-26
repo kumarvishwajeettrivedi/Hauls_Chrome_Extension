@@ -1,8 +1,10 @@
-// Background price tracking: while the browser is open, re-read the price of watched items from each store's own structured data, so history grows and alerts fire⁠​‌‌‌​‌‌​​‌‌​‌​​‌​‌‌‌​​‌‌​‌‌​‌​​​​‌‌‌​‌‌‌​‌‌​​​​‌​‌‌​‌​‌​​‌‌​​‌​‌​‌‌​​‌​‌​‌‌‌​‌​​​​‌‌‌​‌​​‌‌​​‌‌​​​‌‌​‌​​​​‌‌​​‌​​​‌‌​‌‌​​‌‌​​‌‌​​​‌‌​‌​​​​‌‌​​​​​​‌‌​‌‌​⁡
+// Background price tracking: while the browser is in use, re-read the price of watched and recently viewed items from each store's own structured data, so history grows and alerts fire⁠​‌‌‌​‌‌​​‌‌​‌​​‌​‌‌‌​​‌‌​‌‌​‌​​​​‌‌‌​‌‌‌​‌‌​​​​‌​‌‌​‌​‌​​‌‌​​‌​‌​‌‌​​‌​‌​‌‌‌​‌​​​​‌‌‌​‌​​‌‌​​‌‌​​​‌‌​‌​​​​‌‌​​‌​​​‌‌​‌‌​​‌‌​​‌‌​​​‌‌​‌​​​​‌‌​​​​​​‌‌​‌‌​⁡
 // without a visit. Pure parsers (trkParse*) + fetch (trkFetch) + scheduler (trkRun). Design: docs/internal/specs/2026-10-17-reliability-program-design.md.
 // Safety: URLs are built from stored ids on an allowlisted host; a body is only a price if the product id appears in it and the number is plausible
 // (captcha pages answer HTTP 200); a big jump or a crossing of the alert target must be seen twice before it is recorded.
-const TRK = { BATCH: 4, MIN_MS: 6 * 3600e3, PENDING_MS: 20 * 60e3, RECENT_N: 12, RECENT_DAYS: 30, HOLD_TTL: 2 * 3600e3, LEASE_MS: 4 * 60e3, DAY_CAP: 60, CAP_PER_ITEM: 6, FAILS: 3, PAUSE_MS: 6 * 3600e3, JUMP: 0.4, MAX_BYTES: 3e6, TIMEOUT: 10000 };
+const TRK = { BATCH: 40, GAP_MS: 3000, SESSION_MS: 4 * 60e3, RETRY_MS: 6 * 3600e3, EVERY_MS: 72 * 3600e3, JITTER_MS: 12 * 3600e3, PENDING_MS: 20 * 60e3, RECENT_DAYS: 30, HOLD_TTL: 2 * 3600e3, LEASE_MS: 4 * 60e3, DAY_CAP: 30, TOTAL_CAP: 80, FAILS: 3, PAUSE_MS: 6 * 3600e3, BLOCK_MS: [24 * 3600e3, 72 * 3600e3, 7 * 864e5], JUMP: 0.4, MAX_BYTES: 3e6, TIMEOUT: 10000 };
+// About every 3 days, fixed per product (72 h ± 12 h) so one day's browsing does not all come due at once.
+const trkEvery = key => { let h = 0; for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return TRK.EVERY_MS - TRK.JITTER_MS + (h % (2 * TRK.JITTER_MS + 1)); };
 const TRK_STORES = { "amazon.in": { name: "Amazon", host: "amazon.in" }, "flipkart.com": { name: "Flipkart", host: "flipkart.com" }, "myntra.com": { name: "Myntra", host: "myntra.com" }, "reliancedigital.in": { name: "Reliance Digital", host: "reliancedigital.in" }, "tatacliq.com": { name: "Tata CLiQ", host: "tatacliq.com" } };
 const trkNum = v => { const n = typeof v === "number" ? v : parseFloat(String(v == null ? "" : v).replace(/[^\d.]/g, "")); return isFinite(n) && n >= 1 && n < 1e7 ? n : null; };
 const trkDomain = key => { const d = String(key || "").split(":")[0]; return TRK_STORES[d] ? d : null; };
@@ -98,7 +100,7 @@ async function trkFetch(key, it, doFetch = fetch) {
 // -> "recorded" | "unchanged" | "held" | "skipped"
 async function trkApply(key, res, now = Date.now()) {
   const items = await get(), it = items[key]; if (!it) return "skipped";
-  if (!res.ok || res.unavailable || res.neutral) { it.checked = now; delete it.failN; await put(items); return "skipped"; }
+  if (!res.ok || res.unavailable || res.neutral) { it.checked = now; delete it.failN; delete it.tried; delete it.pending; delete it.suspect; await put(items); return "skipped"; } // nothing to confirm any more: a held price is dropped with it
   const price = res.price, last = it.hist.length ? it.hist[it.hist.length - 1][1] : null, near = (a, b2) => Math.abs(a - b2) / b2 <= 0.02, fresh = h => h && now - h.at < TRK.HOLD_TTL;
   let confirmed = false;
   if (last && Math.abs(price - last) / last > TRK.JUMP) { // a huge move may be a captcha/variant/pincode artefact: needs a second matching read within the hold window
@@ -108,46 +110,55 @@ async function trkApply(key, res, now = Date.now()) {
   if (tg > 0 && price <= tg && (last == null || last > tg)) { // crossing the alert line (or a first-ever read below it): confirm before recording and alerting
     if (confirmed || (fresh(it.pending) && near(price, it.pending.price))) delete it.pending; else { it.pending = { price, at: now }; it.checked = now; await put(items); return "held"; }
   } else delete it.pending;
-  delete it.failN;
-  if (last === price) { it.checked = now; if (res.mrp) it.mrp = res.mrp; await put(items); return "unchanged"; } // same price: no new point (keeps storage flat)
-  await record({ key, site: it.site, url: it.url, price, mrp: res.mrp || undefined, src: "bg", checked: now, clear: ["suspect", "pending", "failN"] }); // checked + cleared holds are written in the same put as the point
-  return "recorded";
+  delete it.failN; delete it.tried;
+  // An unchanged price is a point too: a verdict needs several checks over several days (one point per check, about 120 a year per product).
+  await record({ key, site: it.site, url: it.url, price, mrp: res.mrp || undefined, src: "bg", checked: now, clear: ["suspect", "pending", "failN", "tried"] }); // checked + cleared holds are written in the same put as the point
+  return last === price ? "unchanged" : "recorded";
 }
 
 // ---- scheduler: a few items per run, persisted cursor, per-domain caps and backoff, health counters
 const trkDay = now => new Date(now).toISOString().slice(0, 10);
 let trkRunning = false;
-async function trkRun(now = Date.now(), doFetch = fetch) {
+// opts: gap = pause between requests; keepGoing = stop as soon as it answers false (you left the browser); force = "Check now" ignores the 3-day wait (never the caps or a store pause).
+async function trkRun(now = Date.now(), doFetch = fetch, opts = {}) {
   if (trkRunning) return { checked: 0, recorded: 0, held: 0, failed: 0, skipped: 0, busy: true };
   const lease = (await chrome.storage.local.get("trkLease")).trkLease || 0; if (now - lease < TRK.LEASE_MS && now >= lease) return { checked: 0, recorded: 0, held: 0, failed: 0, skipped: 0, busy: true }; // another worker/tab run is in progress
   trkRunning = true; await chrome.storage.local.set({ trkLease: now });
-  try { return await trkRunInner(now, doFetch); } finally { trkRunning = false; await chrome.storage.local.remove("trkLease"); }
+  try { return await trkRunInner(now, doFetch, opts); } finally { trkRunning = false; await chrome.storage.local.remove("trkLease"); }
 }
-async function trkRunInner(now, doFetch) {
-  const st = (await chrome.storage.local.get("trk")).trk || {}, T = { cursor: st.cursor || 0, day: st.day || "", counts: st.counts || {}, fails: st.fails || {}, pause: st.pause || {}, health: st.health || {} };
+async function trkRunInner(now, doFetch, { gap = 0, keepGoing = null, force = false, max = TRK.BATCH } = {}) {
+  const st = (await chrome.storage.local.get("trk")).trk || {}, T = { day: st.day || "", counts: st.counts || {}, fails: st.fails || {}, strikes: st.strikes || {}, pause: st.pause || {}, health: st.health || {} };
   if (T.day !== trkDay(now)) { T.day = trkDay(now); T.counts = {}; }
   const save = () => chrome.storage.local.set({ trk: T }), items = await get(), out = { checked: 0, recorded: 0, held: 0, failed: 0, skipped: 0 };
-  // watched items + the most recently viewed products (so history grows for what the user actually shops, not only for hearts)
-  const recent = new Set(Object.keys(items).filter(k => trkDomain(k) && items[k].seenAt && now - items[k].seenAt < TRK.RECENT_DAYS * 864e5).sort((a, b) => items[b].seenAt - items[a].seenAt).slice(0, TRK.RECENT_N));
-  const keys = Object.keys(items).filter(k => trkDomain(k) && (items[k].target || items[k].wish || recent.has(k))).sort();
-  const perDom = {}; for (const k of keys) perDom[trkDomain(k)] = (perDom[trkDomain(k)] || 0) + 1;
-  const due = keys.filter(k => { const it = items[k], wait = it.pending || it.suspect ? TRK.PENDING_MS : Math.max(TRK.MIN_MS, it.failN ? Math.min(24 * 3600e3, TRK.MIN_MS * 2 ** (it.failN - 1)) : 0); return now - (it.checked || 0) >= wait; });
-  const start = T.cursor % Math.max(due.length, 1), order = [...due.slice(start), ...due.slice(0, start)];
-  for (const key of order) {
-    if (out.checked >= TRK.BATCH) break;
-    const dom = trkDomain(key), H = T.health[dom] ||= { ok: 0, fail: 0, held: 0, unavailable: 0, starved: 0, errors: 0, last: 0, reasons: {} }, cap = Math.max(TRK.DAY_CAP, (perDom[dom] || 0) * TRK.CAP_PER_ITEM);
-    if ((T.pause[dom] || 0) > now) { out.skipped++; continue; }
-    if ((T.counts[dom] || 0) >= cap) { out.skipped++; H.starved++; continue; }
-    T.counts[dom] = (T.counts[dom] || 0) + 1; out.checked++; T.cursor++;
+  // watched items + everything viewed in the last 30 days; a visit counts as a check
+  const held = k => !!(items[k].pending || items[k].suspect), // a price waiting for its second read is retried in 20 minutes even if the first read is old by now
+     watched = k => !!(items[k].target || items[k].wish), lastAt = k => Math.max(items[k].checked || 0, items[k].seenAt || 0);
+  const due = Object.keys(items).filter(k => trkDomain(k) && (watched(k) || (items[k].seenAt && now - items[k].seenAt < TRK.RECENT_DAYS * 864e5)))
+    .filter(k => { const it = items[k];
+      if (it.failN && now - (it.tried || 0) < Math.min(TRK.EVERY_MS, TRK.RETRY_MS * 2 ** (it.failN - 1))) return false; // a failed read is retried after 6 h, 12 h, 24 h…
+      if (held(k)) return now - (it.checked || 0) >= TRK.PENDING_MS;
+      return force || !!it.failN || now - lastAt(k) >= trkEvery(k); })
+    .sort((a, b2) => held(b2) - held(a) || watched(b2) - watched(a) || lastAt(a) - lastAt(b2)); // a price waiting for its second read first, then the watchlist, then the longest unchecked
+  const started = Date.now(); for (const h of Object.values(T.health)) h.starved = 0; // "skipped" counts this run, not every run since install
+  for (const key of due) {
+    if (out.checked >= max || Date.now() - started > TRK.SESSION_MS) break;
+    const dom = trkDomain(key), H = T.health[dom] ||= { ok: 0, fail: 0, held: 0, unavailable: 0, starved: 0, errors: 0, last: 0, reasons: {} };
+    if ((T.pause[dom] || 0) > now) { out.skipped++; continue; } // skipped products cost no waiting
+    if ((T.counts[dom] || 0) >= TRK.DAY_CAP || Object.values(T.counts).reduce((n, v) => n + v, 0) >= TRK.TOTAL_CAP) { out.skipped++; H.starved++; continue; }
+    if (out.checked && gap) await new Promise(r => setTimeout(r, gap));
+    if (keepGoing && out.checked && !(await keepGoing())) break;
+    if (gap) await chrome.storage.local.set({ trkLease: now + (Date.now() - started) }); // a long session keeps its lease
+    T.counts[dom] = (T.counts[dom] || 0) + 1; out.checked++;
     const res = await trkFetch(key, items[key], doFetch); H.last = now;
     if (!res.ok) { // this item backs off by itself; only repeated failures across items pause the whole store
-      H.fail++; H.reasons[res.reason] = (H.reasons[res.reason] || 0) + 1; out.failed++; T.fails[dom] = (T.fails[dom] || 0) + 1; if (T.fails[dom] >= TRK.FAILS) { T.pause[dom] = now + TRK.PAUSE_MS; T.fails[dom] = 0; }
-      await withLock(async () => { const its = await get(); if (its[key]) { its[key].checked = now; its[key].failN = (its[key].failN || 0) + 1; await put(its); } }).catch(() => { H.errors++; }); await save(); continue; }
-    T.fails[dom] = 0; if (res.unavailable) H.unavailable++; else if (res.neutral) H.reasons[res.neutral] = (H.reasons[res.neutral] || 0) + 1; else H.ok++;
+      H.fail++; H.reasons[res.reason] = (H.reasons[res.reason] || 0) + 1; out.failed++; if (/^(blocked|captcha)/.test(res.reason)) { const n = T.strikes[dom] || 0; T.pause[dom] = now + TRK.BLOCK_MS[Math.min(n, TRK.BLOCK_MS.length - 1)]; T.strikes[dom] = n + 1; T.fails[dom] = 0; } // the store said no: leave it alone, longer each time
+      else if ((T.fails[dom] = (T.fails[dom] || 0) + 1) >= TRK.FAILS) { T.pause[dom] = now + TRK.PAUSE_MS; T.fails[dom] = 0; }
+      await withLock(async () => { const its = await get(); if (its[key]) { its[key].tried = now; its[key].failN = (its[key].failN || 0) + 1; await put(its); } /* "checked" stays the last successful read */ }).catch(() => { H.errors++; }); await save(); continue; }
+    T.fails[dom] = 0; T.strikes[dom] = 0; if (res.unavailable) H.unavailable++; else if (res.neutral) H.reasons[res.neutral] = (H.reasons[res.neutral] || 0) + 1; else H.ok++;
     let r; try { r = await withLock(() => trkApply(key, res, now)); } catch { r = "error"; H.errors++; H.ok = Math.max(0, H.ok - 1); }
     if (r === "recorded") out.recorded++; else if (r === "held") { out.held++; H.held++; }
     await save();
   }
   await save(); return out;
 }
-if (typeof module !== "undefined") module.exports = { trkParseAmazon, trkParseFlipkart, trkParseMyntra, trkParseReliance, trkParseTataCliq, trkFetch, TRK };
+if (typeof module !== "undefined") module.exports = { trkEvery, trkParseAmazon, trkParseFlipkart, trkParseMyntra, trkParseReliance, trkParseTataCliq, trkFetch, TRK };

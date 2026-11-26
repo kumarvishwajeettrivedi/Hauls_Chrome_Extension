@@ -32,7 +32,7 @@ assert.equal(A.dealStrength(flat, 1400, 2000, NOW).badge, "higher");
 assert.equal(A.dealStrength([[NOW - D, 100]], 100, 0, NOW).badge, "unknown");
 assert.equal(A.buyWait(flat, 1250, 2000, NOW).verdict, "okay");
 const bw = A.buyWait([[NOW-60*D,1649],[NOW-40*D,1800],[NOW-20*D,1850],[NOW-5*D,1790]], 1799, 0, NOW);
-assert.equal(bw.verdict, "wait"); assert.ok(/observations/.test(bw.reasons.at(-1)) && !/fake/i.test(JSON.stringify(bw)));
+assert.equal(bw.verdict, "wait"); assert.ok(/^Based on 4 prices over 60 days/.test(bw.reasons.at(-1)) && !/fake/i.test(JSON.stringify(bw)));
 assert.equal(A.priceConfidence("jsonld", 100).level, "high"); assert.equal(A.priceConfidence(null, null).level, "none");
 
 // No dark theme, and Chrome's forced dark mode is opted out of (it darkened the panel on some machines)
@@ -103,10 +103,6 @@ assert.equal(A.historyTextTrusted(null, prod), false);
   assert.equal(A.buyWait([[NOW - 60*D, 1000], [NOW - 40*D, 1100], [NOW - 20*D, 1000], [NOW - 3600e3, 800]], 800, 0, NOW, null, "1m").verdict, "buy", "a clear low is a buy whatever the horizon");
   assert.equal(A.buyWait([[NOW - 60*D, 1000], [NOW - 40*D, 1000], [NOW - 20*D, 1000]], 1200, 0, NOW, null, "3d").verdict, "wait", "a clearly high price is a wait even when needed soon"); }
 console.log("amazon history ok");
-let u = null; for (let i = 0; i < 50; i++) u = A.useLookup(u && u.usage, "k" + i, "free", new Date(NOW));
-assert.ok(u.allowed && u.used === 50); assert.ok(!A.useLookup(u.usage, "k51", "free", new Date(NOW)).allowed);
-assert.ok(A.useLookup(u.usage, "k3", "free", new Date(NOW)).allowed, "revisiting a counted product is free");
-assert.ok(A.useLookup(u.usage, "k51", "free", new Date(NOW + 40*D)).allowed, "new month resets");
 console.log("analysis ok");
 const { parseDmart } = require("./grocery.js");
 const dm = parseDmart({ products: [{ name: "Tata Salt", manufacturer: "Tata", seo_token_ntk: "tata-salt", sKUs: [{ variantTextValue: "1 kg", priceSALE: "28", priceMRP: "30", invStatus: "2", skuUniqueID: "1" }, { variantTextValue: "2 kg", priceSALE: "0", invStatus: "0" }] }, { name: "Amul Butter", sKUs: [{ variantTextValue: "500 g", priceSALE: "290", priceMRP: "300", invStatus: "0", skuUniqueID: "9" }] }] });

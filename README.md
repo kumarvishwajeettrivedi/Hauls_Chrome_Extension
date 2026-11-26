@@ -34,7 +34,7 @@
 <td><h3>🔔 Price alerts</h3>Set a target, get pinged when it hits.</td></tr>
 <tr><td><h3>🏪 Seller check</h3>Who is really selling, and who else has it.</td>
 <td><h3>🥦 Grocery prices</h3>Compared at your pincode <sub>(Beta)</sub>.</td>
-<td><h3>🔒 Private by default</h3>History stays in your browser. No ads, no trackers.</td></tr>
+<td><h3>🔒 Private by default</h3>History stays in your browser. Comparing prices sends the product name to other shops (you can switch that off). No ads, no trackers.</td></tr>
 </table>
 
 <p align="center"><img src="site/img/verdict-card.svg" alt="HAULS verdict card: BUY NOW at the lowest price in 12 months" width="620"></p>

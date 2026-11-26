@@ -23,6 +23,10 @@
   var rupees = function (n) { return n == null ? null : n / 100; };
   var img = function (s) { return s ? (s.indexOf('//') === 0 ? 'https:' + s : s) : null; };
 
+  // The brand for cross-store matching. Shops often put a handle in "vendor" ("boAtlifestylein"): when the title's first word begins it, that word is the brand.
+  var plain = function (x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  function shopBrand(vendor, title) { if (/\s/.test(String(vendor || '').trim())) return String(vendor).trim().slice(0, 60); var first = String(title || '').trim().split(/\s+/)[0] || ''; return first.length >= 3 && plain(vendor).indexOf(plain(first)) === 0 ? first : String(vendor || '').slice(0, 60); }
+
   async function fetchShopifyProduct(origin, handle, fetchImpl, pageUrl) {
     fetchImpl = fetchImpl || fetch;
     var r = await fetchImpl(origin + '/products/' + encodeURIComponent(handle) + '.js', { credentials: 'omit', headers: { Accept: 'application/json' } });
@@ -36,8 +40,9 @@
     var price = rupees(v.price), cmp = rupees(v.compare_at_price);
     var host = new URL(origin).host;
     return {
-      key: 'shopify:' + host + ':' + handle, site: host, id: handle, title: p.title,
+      key: 'shopify:' + host + ':' + handle, site: host.replace(/^www\./, ''), id: handle, title: p.title,
       image: img(p.featured_image || (p.images || [])[0]),
+      brand: shopBrand(p.vendor, p.title),
       price: price, mrp: cmp && cmp > price ? cmp : price, available: !!v.available,
       variants: p.variants.map(function (x) { return { id: x.id, title: x.title, price: rupees(x.price), available: !!x.available }; }),
       url: origin + '/products/' + handle + (vid ? '?variant=' + v.id : '')

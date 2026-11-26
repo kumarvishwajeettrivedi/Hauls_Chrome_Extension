@@ -787,4 +787,73 @@ T('others untouched', (await db.query(`select count(*)::int c from ext_price_obs
   T('0020: still service role only after re-applying', await as(R,()=>fails(db.query('select ext_purge_old_data()'))) && (await purge()).observations===0);
   const ix=(await db.query(`select indexdef d from pg_indexes where tablename in ('ext_price_observations','ext_chart_series')`)).rows.map(x=>x.d).join(' ');
   T('0020: indexes on observed_day and captured_at exist', /\(observed_day\)/.test(ix) && /\(captured_at\)/.test(ix)); }
+// ===== 0021: compact price storage (a fresh database with data written the old way, then migrated) =====
+{ const files=fs.readdirSync(M).filter(f=>f.endsWith('.sql')).sort(), upTo=files.filter(f=>f<'0021'), file21=fs.readFileSync(M+'0021_ext_compact_price_storage.sql','utf8');
+  const fresh=async()=>{ const d=new PGlite(); await d.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create schema auth; create table auth.users(id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
+    create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid $$;
+    create function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'role' $$;
+    create table public.waitlist(id uuid default gen_random_uuid(), email text, created_at timestamptz default now(), source text);
+    grant usage on schema public, auth to anon, authenticated, service_role; grant all on all tables in schema public to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role; alter default privileges in schema public grant execute on functions to anon, authenticated;`);
+    for (const f of upTo) await d.exec(fs.readFileSync(M+f,'utf8')); return d; };
+  const d=await fresh(), q=async(s,p)=>(await d.query(s,p)).rows;
+  const who=async(uid,fn,role='authenticated')=>{ await d.exec(`set role ${role}; select set_config('request.jwt.claims', '{"sub":"${uid}","role":"${role}"}', false)`); try { return await fn(); } finally { await d.exec('reset role'); } };
+  const refused=async p=>{ try { await p(); return false; } catch { return true; } };
+  const U=[]; for (let i=0;i<6;i++) U.push((await q(`insert into auth.users(email) values('c${i}@x.t') returning id`))[0].id);
+  await d.exec(`update ext_profiles set contribute=true, created_at=now()-interval '10 days'`);
+  const send=(u,rows)=>who(u,async()=>(await q('select ext_upsert_observations($1::jsonb) n',[JSON.stringify(rows)]))[0].n);
+  const today=Math.floor(Date.now()/864e5), series=k=>[[today-30,499.5+k],[today-20,450],[today-10,450],[today-1,525.25]];
+  const chart=(u,key,k=0)=>who(u,async()=>(await q('select ext_submit_chart($1,30,$2::jsonb,$3) w',[key,JSON.stringify(series(k)),525.25]))[0].w);
+  for (let i=0;i<6;i++) { await send(U[i],[{product_key:'amazon.in:B0ONE',site:'Amazon',price:499+i,mrp:999.99,src:'dom'},{product_key:'amazon.in:B0ONE',site:'Amazon',price:520.5,src:'bg'},{product_key:'flipkart.com:two',site:'Flipkart',price:1299,src:'jsonld'}]); await chart(U[i],'amazon.in:B0ONE',i%2); }
+  await d.exec(`update ext_price_observations set observed_at = observed_at - interval '3 days', created_at = created_at - interval '3 days' where price >= 502`);
+  const snap=async()=>({ h1: await who(U[0],()=>q(`select day::text d, median_price::float8 m, min_price::float8 lo, max_price::float8 hi, reporters r from ext_price_history('amazon.in:B0ONE',365)`)),
+    h2: await who(U[0],()=>q(`select day::text d, median_price::float8 m, reporters r from ext_price_history('flipkart.com:two',365)`)),
+    ch: await who(U[0],()=>q(`select day::text d, price::float8 p, reporters r from ext_get_chart('amazon.in:B0ONE')`)),
+    ex: await who(U[1],async()=>{ const e=(await q('select ext_export_my_data() e'))[0].e; return { n:e.observation_count, o:e.observations.map(o=>[o.product_key,Number(o.price),o.day].join()).sort(), c:e.charts.map(c=>[c.product_key,c.range_days,c.points,c.captured_at].join()).sort() }; }) });
+  const before=await snap(), counts=async()=>(await q(`select (select count(*) from ext_price_observations_v1)::int o, (select count(*) from ext_chart_series_v1)::int c, (select count(*) from ext_prices)::int n, (select count(*) from ext_charts)::int m`))[0];
+  T('0021: there is data to move', before.h1.length>0 && before.h2.length>0 && before.ch.length>0 && before.ex.n===3, JSON.stringify(before).slice(0,300));
+  await d.exec(file21); const c1=await counts();
+  T('0021: every old row is copied and the old tables are only renamed', c1.o===c1.n && c1.c===c1.m && c1.n===18 && c1.m===6, JSON.stringify(c1));
+  const after=await snap();
+  for (const [k,name] of [['h1','price history'],['h2','price history of a second product'],['ch','shared chart'],['ex','data export']]) T(`0021: ${name} reads exactly the same after the move`, JSON.stringify(after[k])===JSON.stringify(before[k]), JSON.stringify([before[k],after[k]]).slice(0,500));
+  for (const t of ['ext_products','ext_user_refs','ext_prices','ext_charts']) T(`0021: ${t} cannot be read or written by users or anon`, await who(U[0],()=>refused(()=>q(`select * from ${t}`))) && await who(U[0],()=>refused(()=>q(`delete from ${t}`))) && await who(U[0],()=>refused(()=>q(`select * from ${t}`)),'anon'));
+  T('0021: the helper functions cannot be called by users', await who(U[0],()=>refused(()=>q(`select ext_user_ref('${U[1]}')`))) && await who(U[0],()=>refused(()=>q(`select ext_erase_shared('${U[1]}')`))) && await who(U[0],()=>refused(()=>q(`select ext_erase_shared('${U[1]}')`)),'anon'));
+  const at=h=>new Date(Date.now()-h*3600e3).toISOString(), utc=t=>t.slice(0,10);
+  const cases=[['late:36h',at(36),utc(at(36))],['late:3d',at(72),utc(at(0))],['late:30d',at(720),utc(at(0))],['late:future',at(-72),utc(at(0))],['late:none',undefined,utc(at(0))],['late:junk','yesterday-ish',utc(at(0))]];
+  T('0021: late rows are accepted', await send(U[0],cases.map(([key,seen])=>({product_key:key,price:10,src:'dom',observed_at:seen})))===6);
+  for (const [key,,want] of cases) { const [r]=await q(`select n.day::text d from ext_prices n join ext_products p on p.id=n.product_id where p.product_key='${key}'`); T(`0021: ${key} lands on ${want===utc(at(0))?'today':'the day it was seen'}`, r&&r.d===want, JSON.stringify(r)); }
+  T('0021: bad rows are still skipped', await send(U[0],[{product_key:'bad key',price:1},{product_key:'ok:1',price:-1},{product_key:'ok:2',price:1,src:'nope'},{product_key:'ok:3',site:'S<',price:1},{price:5},{product_key:'ok:4',price:10000000}])===0);
+  T('0021: the same price twice in a day is stored once', await send(U[0],[{product_key:'dup:1',price:7,src:'dom'}])===1 && await send(U[0],[{product_key:'dup:1',price:7,src:'dom'}])===0);
+  const already=(await q(`select count(*)::int c from ext_prices n join ext_user_refs r on r.ref=n.user_ref where r.user_id='${U[2]}' and n.received=(now() at time zone 'UTC')::date`))[0].c;
+  let sent=0; for (let k=0;k<12;k++) sent+=await send(U[2],Array.from({length:50},(_,i)=>({product_key:`cap:${k}-${i}`,price:5,src:'dom',observed_at:at(36)})));
+  T('0021: the 500-a-day cap counts by arrival, so older dates cannot get round it', already<500 && sent===500-already, `${already} already, ${sent} accepted`);
+  T('0021: a new chart is stored and a bad one refused', await chart(U[0],'amazon.in:NEW') === true && await who(U[0],async()=>(await q(`select ext_submit_chart('amazon.in:NEW2',30,'[[1,2],[3,4]]'::jsonb,4) w`))[0].w) === false);
+  await d.exec(file21); const c2=await counts();
+  T('0021: running it again moves nothing and changes nothing', c2.o===c1.o && c2.c===c1.c, JSON.stringify(c2));
+  const left=async u=>(await q(`select (select count(*) from ext_prices n join ext_user_refs r on r.ref=n.user_ref where r.user_id='${u}')::int + (select count(*) from ext_charts n join ext_user_refs r on r.ref=n.user_ref where r.user_id='${u}')::int + (select count(*) from ext_price_observations_v1 where user_id='${u}')::int + (select count(*) from ext_chart_series_v1 where user_id='${u}')::int n`))[0].n;
+  const other=await left(U[4]);
+  await who(U[3],()=>q('select ext_forget_my_observations()')); T('0021: forget-my-prices clears new tables and old copies, only for me', await left(U[3])===0 && await left(U[4])===other);
+  await who(U[5],()=>q('select ext_delete_my_data()')); T('0021: delete-my-data clears new tables and old copies', await left(U[5])===0 && (await q(`select count(*)::int c from ext_profiles where id='${U[5]}'`))[0].c===0);
+  await d.exec(`delete from auth.users where id='${U[4]}'`); T('0021: removing an account removes its prices and charts', await left(U[4])===0);
+  await d.exec(`update ext_prices set day = day - 500; update ext_charts set captured_at = now() - interval '500 days'; update ext_price_observations_v1 set observed_at = observed_at - interval '500 days'; update ext_chart_series_v1 set captured_at = now() - interval '500 days'`);
+  await d.exec(`set role service_role; select set_config('request.jwt.claims','{"role":"service_role"}',false)`); const pr=(await q('select ext_purge_old_data() r'))[0].r; await d.exec('reset role');
+  T('0021: the cleanup removes old prices, charts, unused product keys and old copies', pr.observations>0 && pr.charts>0 && JSON.stringify(await counts())==='{"o":0,"c":0,"n":0,"m":0}' && (await q('select count(*)::int c from ext_products'))[0].c===0, JSON.stringify([pr,await counts()]));
+  // an older migration replayed afterwards: running 0021 again repairs it
+  await d.exec(fs.readFileSync(M+'0001_ext_core.sql','utf8')); await d.exec(fs.readFileSync(M+'0010_ext_chart_series.sql','utf8')); await d.exec(file21);
+  T('0021: after an old file is replayed, running 0021 again restores the compact functions', await send(U[0],[{product_key:'again:1',price:3,src:'dom'}])===1 && (await q(`select to_regclass('public.ext_price_observations') x, to_regclass('public.ext_chart_series') y`))[0].x===null);
+  // a row that cannot be stored exactly: the whole file is rolled back
+  const b=await fresh(); const bu=(await b.query(`insert into auth.users(email) values('bad@x.t') returning id`)).rows[0].id;
+  await b.exec(`insert into ext_price_observations(user_id,product_key,price,src) values('${bu}','x:1',10.001,'dom')`);
+  let msg=''; try { await b.exec(file21); } catch (e) { msg=e.message; } await b.exec('rollback');
+  const st=(await b.query(`select to_regclass('public.ext_prices') n, (select price::text from ext_price_observations) p`)).rows[0];
+  T('0021: if a row cannot be stored exactly it stops and changes nothing', /Nothing was changed/.test(msg) && st.n===null && st.p==='10.001', msg+' '+JSON.stringify(st)); 
+  // 0022: everyone may track 50 products, whatever the old plan said; editing and re-adding still work
+  { const f22=fs.readFileSync(M+'0022_ext_tracking_limit_50.sql','utf8'); await d.exec(f22); await d.exec(f22);
+    const add=(u,k)=>who(u,()=>q(`insert into ext_watchlist(product_key,title) values('${k}','t')`)), live=async u=>(await q(`select count(*)::int c from ext_watchlist where user_id='${u}' and deleted_at is null`))[0].c;
+    for (const [u,plan] of [[U[1],'free'],[U[2],'pro']]) { await d.exec(`set role service_role; select set_config('request.jwt.claims','{"role":"service_role"}',false)`); await d.query(`update ext_profiles set plan='${plan}' where id='${u}'`); await d.exec('reset role'); await d.exec(`delete from ext_watchlist where user_id='${u}'`);
+      for (let k=0;k<50;k++) await add(u,`cap50:${k}`);
+      T(`0022: ${plan}: the 50th product is accepted and the 51st refused`, await live(u)===50 && await refused(()=>add(u,'cap50:51')) && await live(u)===50);
+      await who(u,()=>q(`update ext_watchlist set title='edited' where product_key='cap50:1'`)); await who(u,()=>q(`update ext_watchlist set deleted_at=now() where product_key='cap50:2'`)); await add(u,'cap50:51');
+      T(`0022: ${plan}: an edit works, and removing one frees its place`, await live(u)===50); } }
+}
 process.exit(ok?0:1);

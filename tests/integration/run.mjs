@@ -64,11 +64,11 @@ try {
   r = await rpc('ext_upsert_observations', A.token, { p_rows: rows([1000, 1010]) });
   T('A upserts 2 valid rows (bad skipped)', r.ok && r.j === 2);
   await rpc('ext_upsert_observations', B.token, { p_rows: rows([1020, 5000, 10]) });
-  r = await rest('ext_price_observations?select=*', A.token);
+  r = await rest('ext_prices?select=*', A.token);
   T('observations not directly selectable', !r.ok || (Array.isArray(r.j) && r.j.length === 0));
-  r = await rest('ext_price_observations', A.token, { method: 'POST', body: { user_id: B.id, product_key: P, price: 1 } });
+  r = await rest('ext_prices', A.token, { method: 'POST', body: { product_id: 1, user_ref: 1, price: 100 } });
   T('cannot insert observation as another user', !r.ok);
-  r = await rest('ext_price_observations', A.token, { method: 'POST', body: { user_id: A.id, product_key: P, price: 1 } });
+  r = await rest('ext_prices', A.token, { method: 'POST', body: { product_id: 1, user_ref: 2, price: 100 } });
   T('0005: direct insert of own observation is blocked (RPC only)', !r.ok);
   r = await rpc('ext_ensure_profile', A.token, {});
   T('0005: ext_ensure_profile callable and idempotent', r.ok);
@@ -137,7 +137,7 @@ try {
   // erasure
   r = await rpc('ext_delete_my_data', A.token);
   const wl = await call(`/rest/v1/ext_watchlist?user_id=eq.${A.id}&select=id`);
-  const ob = await call(`/rest/v1/ext_price_observations?user_id=eq.${A.id}&select=id`);
+  const ob = await call(`/rest/v1/ext_prices?select=product_id`);
   const pf = await call(`/rest/v1/ext_profiles?id=eq.${A.id}&select=id`);
   T('ext_delete_my_data erases everything', r.ok && !wl.j.length && !ob.j.length && !pf.j.length);
 } catch (e) {

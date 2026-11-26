@@ -1,9 +1,9 @@
 //⁠​‌‌‌​‌‌​​‌‌​‌​​‌​‌‌‌​​‌‌​‌‌​‌​​​​‌‌‌​‌‌‌​‌‌​​​​‌​‌‌​‌​‌​​‌‌​​‌​‌​‌‌​​‌​‌​‌‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​​​​‌‌​​​‌​​​‌‌​​‌‌​​‌‌​‌​​​​‌‌‌​​​​‌‌​​‌​‌​​‌‌​‌​‌​​‌‌​‌‌‌⁡
-importScripts("config.js", "lib.js", "state.js", "analysis.js", "cache.js", "grocery.js", "match.js", "compare.js", "offers.js", "tracker.js", "amzbg.js", "impulse.js", "guard.js", "tier2.js", "auth.js", "sync.js");
+importScripts("config.js", "lib.js", "state.js", "analysis.js", "cache.js", "grocery.js", "match.js", "brands.js", "compare.js", "offers.js", "tracker.js", "impulse.js", "guard.js", "tier2.js", "auth.js", "sync.js");
 const ready = runMigrations().then(r => r.ran ? invalidate("schema-upgrade") : null).then(() => enforceBudget()).catch(() => {}).then(() => claimLegacyOwner()).catch(() => {}); // tags a session that predates owner tags (sync fails closed without one); repairs stored data once per update (S3), then forgets stale caches and checks the storage budget (S4)
 const get = async () => safeItems((await chrome.storage.local.get("items")).items);
 const quiet = p => Promise.resolve(p).catch(() => {}); // fire-and-forget without an unhandled rejection
-// Writing items can hit the 10 MB quota: free space (caches, old backups and vaults), then the oldest look-only products, and only then give up with the distinct error 'storage-full' (never mistaken for the plan limit).
+// Writing items can hit the 10 MB quota: free space (caches, old backups and vaults), then the oldest look-only products, and only then give up with the distinct error 'storage-full' (never mistaken for a full watchlist).
 const QUOTA_BUDGET = 10 * 1024 * 1024, isQuota = e => /quota/i.test(String(e && e.message || e));
 async function put(items) {
   try { await chrome.storage.local.set({ items }); return; } catch (e) { if (!isQuota(e)) throw e; }
@@ -93,17 +93,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   touchActive().catch(() => {}); // a real user action keeps the 90-day inactivity window alive (background alarms never do)
   (async () => { try { await ready;
     if (m.type === "seen") {
-      // Signed-out visitors have no lookup limit and nothing is counted. Signed-in free users get 50 a month; over it, "Pass this time" (message "pass") lets them keep browsing for the rest of the local day.
-      const sess = await getSession().catch(() => null), uid = sess && sess.user && sess.user.id;
-      const q = !sess ? { allowed: true } : await withLock(async () => { const { usage, plan, lookupPass } = await chrome.storage.local.get(["usage", "plan", "lookupPass"]), u0 = safeUsage(usage), items = await get(), sv = Object.hasOwn(items, m.p.key) && !!(items[m.p.key].wish || items[m.p.key].target), q = useLookup(u0, m.p.key, planOf(plan));
-        if (sv) { q.allowed = true; q.used = u0 && u0.month === q.usage.month ? u0.keys.length : 0; } // a saved item (heart / alert) is never locked behind the limit and is not counted as a new lookup
-        else if (q.allowed) await chrome.storage.local.set({ usage: q.usage }); else if (passOk(lookupPass, uid)) q.allowed = true; return q; });
-      if (!q.allowed) return reply({ limited: true, used: q.used, limit: q.limit });
       const it = await withLock(() => record(m.p)), comm = await Promise.race([fetchCommunity(m.p.key), new Promise(r => setTimeout(() => r([]), 2500))]), chart = await Promise.race([fetchChart(m.p.key), new Promise(r => setTimeout(() => r([]), 2500))]);
       const na = await nudges(), n = na[m.p.key] || {}; // the verdict nudge: any "Not now" hides it on every product for the rest of the browser session (NUDGE_ALL); the sign-in ask is per product
-      reply({ it, usage: sess ? { used: q.used, limit: q.limit } : null, comm, chart, nudge: { dismissed: !!(n.d || na[NUDGE_ALL]), asked: !!n.a } });
+      reply({ it, comm, chart, nudge: { dismissed: !!(n.d || na[NUDGE_ALL]), asked: !!n.a } });
     }
-    else if (m.type === "pass") { const s = await getSession().catch(() => null); if (!s || !s.user) return reply({ error: "signin" }); await chrome.storage.local.set({ lookupPass: { uid: s.user.id, day: dayKey() } }); reply(true); }
     else if (m.type === "nudge") { reply(await withLock(async () => { const all = await nudges(); all[m.key] = { ...all[m.key], [m.act === "dismiss" ? "d" : "a"]: 1 }; if (m.act === "dismiss") all[NUDGE_ALL] = 1;
       const old = Object.keys(all).find(k => k !== m.key && k !== NUDGE_ALL); if (Object.keys(all).length > 200 && old) delete all[old]; await chrome.storage.session.set({ nudge: all }); return true; })); }
     else if (m.type === "track") { // saving or changing a price alert needs a Google sign-in (alerts, email, sync, abuse limits): this is the check, the panel's prompt is only the courtesy. Remove / untrack / view never need it.
@@ -137,10 +130,9 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     else if (m.type === "urg") reply(await withLock(async () => { const items = await get(), it = items[m.key]; if (!it) return null; it.urg = impRecord(it.urg, m.cues, m.price, Date.now()); await put(items); return it.urg; }).catch(() => null));
     else if (m.type === "offers-fk") reply(await chrome.storage.local.get("pin").then(s => offFindFlipkart({ pid: m.pid, pin: s.pin })).catch(() => ({ offers: [], failed: true, reason: "network" })));
     else if (m.type === "offers") reply(await offFind({ asin: m.asin }).catch(() => ({ offers: [], failed: true, reason: "network" })));
-    else if (m.type === "compare") reply(await cmpFind({ title: m.title, brand: m.brand, mpn: m.mpn, site: m.site, price: m.price }).catch(e => ({ results: [], failed: [], error: e.message })));
+    else if (m.type === "compare") reply(m.auto === true && !(await cmpAllowAuto(sender.tab && sender.tab.id)) ? { skipped: true } : await cmpFind({ title: m.title, brand: m.brand, mpn: m.mpn, site: m.site, price: m.price, auto: m.auto === true }, fetch, Date.now(), (done, total) => { if (sender.tab) Promise.resolve(chrome.tabs.sendMessage(sender.tab.id, { type: "cmp-progress", done, total, run: m.run })).catch(() => {}); }).catch(e => ({ results: [], failed: [], error: e.message })));
     else if (m.type === "test-alert") { const level = await notifyLevel(), ok = await notifyUser("hauls-test", { type: "basic", iconUrl: "icons/icon-128.png", title: "HAULS alerts work", message: "This is a test. A real alert looks like this when a price reaches your alert.", priority: 2 }), { profile } = await chrome.storage.local.get("profile"); reply({ ok, level, email: !(await sessionStore.get()) ? "signed-out" : profile && profile.email_alerts === true ? "on" : "off" }); }
-    else if (m.type === "abg-run") reply(await abgRun(Date.now(), { force: true }).catch(e => ({ ok: false, why: e.message })));
-    else if (m.type === "trk-run") reply(await trkRun(Date.now()).catch(e => ({ error: e.message })));
+    else if (m.type === "trk-run") reply(await trkRun(Date.now(), fetch, { force: true, gap: 1000, max: 12 }).catch(e => ({ error: e.message })));
     else if (m.type === "iplocate") reply(await ipLocate().catch(() => ({})));
     else if (m.type === "reverse") reply(await reverseGeocode(m.lat, m.lon).catch(() => ({})));
     else if (m.type === "geocode") reply(await geocode(m.pin).catch(e => ({ error: e.message })));
@@ -163,16 +155,34 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     else if (m.type === "waitlist") { try { reply({ ok: true, joined: await api("/rpc/ext_join_waitlist", { method: "POST", body: { p_source: "extension-android" } }) }); } catch (e) { reply({ ok: false, error: String(e.message) }); } }
     else if (m.type === "profile-update") { try { const s = await getSession(), body = {}; if (m.name !== undefined) body.name = sanitizeText(m.name, 80); if (m.phone !== undefined) { if (m.phone && !/^\+91[6-9][0-9]{9}$/.test(m.phone)) return reply({ ok: false }); body.phone = m.phone || null; } if (m.email_alerts !== undefined) body.email_alerts = m.email_alerts === true;
       await api(`/ext_profiles?id=eq.${s.user.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body }); const { profile } = await chrome.storage.local.get("profile"); await chrome.storage.local.set({ profile: { ...(profile || {}), ...body } }); reply({ ok: true }); } catch (e) { reply({ ok: false, error: String(e.message).slice(0, 120) }); } }
-    else if (m.type === "export-data") { try { reply({ ok: true, data: await api("/rpc/ext_export_my_data", { method: "POST", body: {} }), local: (await chrome.storage.local.get("items")).items || {} }); } catch (e) { reply({ ok: false, error: String(e.message).slice(0, 120) }); } }
-    else if (m.type === "delete-data") { try { const sess = await sessionStore.get(), uid = sess && sess.user && sess.user.id; await api("/rpc/ext_delete_my_data", { method: "POST", body: {} });
-      await withLock(() => chrome.storage.local.remove(["items", "outbox", "usage", "lastPull", "lookupPass"])); // the erased list must not be uploaded again on the way out, or restored from a vault at the next sign-in
-      await signOut(); await chrome.storage.local.remove(["profile", "outbox", ...(uid ? ["vault:" + uid] : [])]); reply({ ok: true }); } catch (e) { reply({ ok: false, error: String(e.message) }); } }
+    else if (m.type === "export-data") { try { const data = (await sessionStore.get()) ? await api("/rpc/ext_export_my_data", { method: "POST", body: {} }) : null, { items, ...settings } = await chrome.storage.local.get(["items", "pin", "places", "range", "loc", "hiddenSites"]); reply({ ok: true, data, local: items || {}, settings }); } catch (e) { reply({ ok: false, error: String(e.message).slice(0, 120) }); } } // signed out: this browser's copy only
+    else if (m.type === "delete-data") { try { await deleteCloudData(); reply({ ok: true }); } catch (e) { reply({ ok: false, error: String(e.message).slice(0, 120) }); } } // erases the account's data on the server and signs out; this device keeps its own copy
+    else if (m.type === "erase-local") { if (await sessionStore.get()) return reply({ ok: false, error: "signed-in" }); /* signed in, the next sync would bring it all back: "sign out and clear" is the action for that */ await eraseDevice(); reply({ ok: true }); }
   } catch (e) { reply({ error: isQuota(e) ? "storage-full" : String(e && e.message || e).slice(0, 120) }); }
   })();
   return true;
 });
 
+// A page decides what an automatic compare searches for, so a hostile one could drive endless searches: at most one per tab every 15 s and 150 a day.
+const CMP_AUTO = { GAP_MS: 15e3, DAY: 150 };
+async function cmpAllowAuto(tabId, now = Date.now()) {
+  return withLock(async () => { const day = new Date(now).toISOString().slice(0, 10), g = (await chrome.storage.session.get("cmpGate").catch(() => ({}))).cmpGate, G = g && g.day === day ? g : { day, n: 0, tabs: {} };
+    if (G.n >= CMP_AUTO.DAY || now - (G.tabs[tabId] || 0) < CMP_AUTO.GAP_MS) return false;
+    G.n++; G.tabs[tabId] = now; await chrome.storage.session.set({ cmpGate: G }).catch(() => {}); return true; });
+}
 chrome.alarms.clear("recheck"); // retired: replaced by the tracker below
+// Price re-checks happen only while the browser is the app you are using: its window is focused and you are active. Nothing opens and nothing takes focus.
+async function browserInUse() {
+  if (chrome.idle && await chrome.idle.queryState(60) !== "active") return false;
+  if (!chrome.windows || !chrome.windows.getLastFocused) return true; // Firefox for Android has no windows API
+  const w = await chrome.windows.getLastFocused().catch(() => null); return !!(w && w.focused);
+}
+// One session reads everything that is due, a few seconds apart, and stops the moment you leave the browser.
+async function trkWhenInUse(now = Date.now()) { if (!(await chrome.storage.local.get("consent")).consent) return null; /* every path: focus, start-up, alarm */ const inUse = () => browserInUse().catch(() => false); if (await inUse()) return trkRun(now, fetch, { gap: TRK.GAP_MS, keepGoing: inUse }).catch(() => null); return null; }
+// Three moments: shortly after the browser starts, when you come back to it (at most every 10 minutes), and on the 30-minute alarm.
+let trkKicked = 0;
+chrome.runtime.onStartup?.addListener(() => chrome.alarms.create("trk-start", { delayInMinutes: 1 }));
+chrome.windows?.onFocusChanged?.addListener(id => { if (id === -1 || Date.now() - trkKicked < 10 * 60e3) return; trkKicked = Date.now(); trkWhenInUse(); });
 // Create only if absent: re-running create on every service-worker start (it wakes on every page read) would keep resetting the schedule, so periods longer than the gaps between wake-ups would never fire.
 const ALARMS = [["trk", 30, 5], ["sync", 15, 1], ["tokens", 45, 1], ["flags", 360, 1], ["housekeeping", 720, 1]];
 function ensureAlarms() { return Promise.all(ALARMS.map(([n, period, delay]) => Promise.resolve(chrome.alarms.get(n)).then(a => { if (!a) chrome.alarms.create(n, { periodInMinutes: period, delayInMinutes: delay }); }).catch(() => {}))); }
@@ -180,11 +190,12 @@ ensureAlarms();
 // A user edit of a synced setting gets a timestamp; a sync write carries setStamps in the same change, so it is skipped (no echo loop).
 chrome.storage.onChanged.addListener((ch, area) => { if (area !== "local" || ch.setStamps) return; const ks = Object.keys(SYNCED_SETTINGS).filter(k => ch[k] && ch[k].newValue !== undefined); if (ks.length) stampSettings(ks).then(() => syncSettings()).catch(() => {}); });
 chrome.alarms.onAlarm.addListener(async alarm => {
+  if (!(await chrome.storage.local.get("consent")).consent) return; // nothing runs on its own before the person has agreed
   if (alarm.name === "sync") { await flush(); await pull(); return; }
   if (alarm.name === "flags") { await loadFlags(); return; }
   if (alarm.name === "housekeeping") { await housekeeping().catch(() => {}); return; } // prune >400-day history + enforce the storage budget
   if (alarm.name === "tokens") { await getSession(REFRESH_AHEAD).catch(() => {}); return; } // keep the 1-hour access token fresh while the browser is open
-  if (alarm.name === "trk") { await trkRun().catch(() => {}); await abgRun().catch(() => {}); return; }
+  if (alarm.name === "trk" || alarm.name === "trk-start") { await trkWhenInUse(); return; }
 });
 
 // Toolbar click toggles the companion panel; on tabs without it (new tab, chrome://), open Settings.
@@ -193,13 +204,14 @@ chrome.action.onClicked.addListener(async tab => {
 });
 
 // Independent (Shopify) stores: only after the user grants optional host access from the help page.
-const SHOPIFY_JS = ["sites-extra.js", "lib.js", "analysis.js", "shopify.js", "reviews.js", "theme.js", "content.js"];
+const SHOPIFY_JS = () => chrome.runtime.getManifest().content_scripts[0].js; // the same files as every other store: a hand-kept copy of this list went stale and crashed the panel on every Shopify page
 async function enableShopify() {
   if (!(await chrome.permissions.contains({ origins: ["https://*/*"] }))) return false;
   const have = await chrome.scripting.getRegisteredContentScripts({ ids: ["shopify"] });
-  if (!have.length) await chrome.scripting.registerContentScripts([{ id: "shopify", matches: ["https://*/*"],
+  if (have.length) await chrome.scripting.updateContentScripts([{ id: "shopify", js: SHOPIFY_JS() }]); // an update may have added files
+  else await chrome.scripting.registerContentScripts([{ id: "shopify", matches: ["https://*/*"],
     excludeMatches: ["https://*.amazon.in/*", "https://*.flipkart.com/*", "https://*.myntra.com/*", "https://*.blinkit.com/*", "https://*.croma.com/*", "https://*.reliancedigital.in/*", "https://*.tatacliq.com/*", "https://*.nykaa.com/*", "https://*.vijaysales.com/*", "https://*.snapdeal.com/*"],
-    js: SHOPIFY_JS, runAt: "document_idle", persistAcrossSessions: true }]);
+    js: SHOPIFY_JS(), runAt: "document_idle", persistAcrossSessions: true }]).catch(e => { if (!/duplicate/i.test(e.message)) throw e; }); // two callers at once: the other one registered it
   return true;
 }
 
@@ -214,10 +226,14 @@ async function loadFlags() {
   } catch {}
 }
 ready.then(() => T2.healAll()).catch(() => {}); // re-register store page hooks Chrome may have dropped on reload
-chrome.storage.local.get("flags").then(s => s.flags && setDisabledStores(s.flags.disabled_stores || [])); loadFlags();
-// First install: open Settings with the guided tour (Mozilla's onboarding guidance). Updates and reloads stay silent.
-chrome.runtime.onInstalled.addListener(d => { if (d && d.reason === "install") { try { chrome.tabs.create({ url: chrome.runtime.getURL("options.html?welcome=1") }); } catch {} } });
+chrome.storage.local.get(["flags", "consent"]).then(s => { if (s.flags) setDisabledStores(s.flags.disabled_stores || []); if (s.consent) return loadFlags(); }).catch(() => {});
+chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch.consent && ch.consent.newValue) loadFlags().catch(() => {}); });
+// First install: open Settings, which asks for agreement and then shows the guided tour. Later updates stay silent once agreed.
+chrome.runtime.onInstalled.addListener(() => { Promise.resolve().then(() => chrome.storage.local.remove("abg")).catch(() => {}); }); // product ids left behind by the removed background window
+chrome.runtime.onInstalled.addListener(() => { Promise.resolve().then(enableShopify).catch(() => {}); }); // refreshes an existing Shopify registration after an update
+const welcomeTab = () => { try { chrome.tabs.create({ url: chrome.runtime.getURL("options.html?welcome=1") }); } catch {} };
+chrome.runtime.onInstalled.addListener(d => { if (!d) return; if (d.reason === "install") welcomeTab(); else if (d.reason === "update") chrome.storage.local.get("consent").then(s => { if (!s.consent) welcomeTab(); }).catch(() => {}); });
 // When the extension is removed, Chrome opens this page (hosted on the project site: extension pages no longer exist by then). Only the version number is passed.
-const FEEDBACK_URL = "https://kumarvishwajeettrivedi.github.io/Hauls_Chrome_Extension/feedback.html?v=" + (() => { try { return chrome.runtime.getManifest().version; } catch { return ""; } })();
+const FEEDBACK_URL = "https://hauls.in/feedback.html?v=" + (() => { try { return chrome.runtime.getManifest().version; } catch { return ""; } })();
 try { chrome.runtime.setUninstallURL(FEEDBACK_URL); } catch {}
 

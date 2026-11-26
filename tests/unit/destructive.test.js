@@ -7,6 +7,9 @@ ok(!/type: "delete-data"/.test(content) && !/type: "signout", clear: true/.test(
 ok(/type: "open-options", at: "delete"/.test(content) && /type: "open-options", at: "signout-clear"/.test(content), "the panel opens the confirming page instead");
 ok(/type: "delete-data"/.test(options) && /type: "signout", clear: true/.test(options) && /location\.hash/.test(options), "the settings page sends them after its own confirm click");
 ok(/id="confirm"/.test(html) && /id="cfgo"/.test(html) && /id="cfno"/.test(html), "options.html has the confirm card with a confirm and a cancel button");
+// "Erase data on this device" lives on Settings only, behind the same confirm card; the two Settings buttons only open the card, they send nothing themselves
+ok(!/erase-local/.test(content) && /type: "erase-local"/.test(options) && /id="erase"/.test(html), "erase-local is sent by the settings page only");
+ok(/\$\("erase"\)\.onclick = \(\) => confirmCard\("erase"\); \$\("delcloud"\)\.onclick = \(\) => confirmCard\("delete"\);/.test(options) && (options.match(/send\(c\[3\]\)/g) || []).length === 1, "erase / delete buttons open the confirm card; only its button sends");
 // the whole-account export is the same design: the shop-page panel only opens Settings (#export); the file is made there
 ok(!/type: "export-data"/.test(content) && !/hauls-my-data/.test(content), "the shop-page panel never asks for the export itself");
 ok(/type: "open-options", at: "export"/.test(content), "the panel's Export button opens Settings at #export");

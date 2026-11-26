@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "HAULS – Don't Buy Blind",
-  "version": "1.21.6",
-  "homepage_url": "https://kumarvishwajeettrivedi.github.io/Hauls_Chrome_Extension/",
+  "version": "1.23.0",
+  "homepage_url": "https://hauls.in/",
   "description": "Price history, buy-or-wait verdicts and alerts for Amazon, Flipkart, Myntra, Blinkit and more.",
   "permissions": [
     "alarms",
@@ -52,6 +52,7 @@
         "logos.js",
         "match.js",
         "offers.js",
+        "bestprice.js",
         "amzhist.js",
         "impulse.js",
         "theme.js",

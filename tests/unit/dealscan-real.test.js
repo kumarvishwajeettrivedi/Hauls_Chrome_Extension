@@ -11,8 +11,8 @@ ok(A.twMedian([[0, 100], [1 * DAY, 50], [9 * DAY, 100]], 0, 10 * DAY) === 50, "a
 ok(A.twMedian([[0, 200], [1 * DAY, 100]], 0, 20 * DAY) === 100 && A.twMedian([], 0, DAY) === null, "the price that held longest decides; empty is null");
 // real products at their current price
 let d = scan(by("B0D8QFDC67")); ok(d.tone === "real" && d.score >= 85 && /lowest/i.test(d.headline), "at its one-year low with a 75% 'MRP discount': a Real Deal near its lowest, not 'inflated': " + d.score + " " + d.headline);
-d = scan(by("B0F26VX6W4")); ok(d.tone === "real" && d.score >= 85, "another product at its one-year low: " + d.score);
-d = scan(by("B0FMDL81GS")); ok(d.tone === "fair" && d.score <= 74 && /usual price this year/i.test(d.headline), "20% above its yearly low and above the year's usual price: Fair, never Real: " + d.score + " " + d.headline);
+d = scan(by("B0F26VX6W4")); ok(d.tone === "real" && d.score >= 80, "another product at its one-year low (5 prices: the usual is the time-weighted average, not the median, below 8 prices): " + d.score);
+d = scan(by("B0FMDL81GS")); ok(d.tone === "fair" && d.score <= 74 && /higher than for most of this year/i.test(d.headline), "20% above its yearly low and above most of the year: Fair, never Real (headline reworded: the card names only one usual price): " + d.score + " " + d.headline);
 // the same product at the highest price it ever had must not be a Real Deal
 for (const s of S) { const top = Math.max(...s.points.map(p => p[1])); const x = scan(s, top); ok(x.tone !== "real", s.key + " at its yearly high (" + top + ") is not a Real Deal: " + x.score); }
 // backtest: as of each past date, did a 'Real Deal' call hold up (waiting 45 days would not have saved more than 5%)?
@@ -51,7 +51,8 @@ ok(real >= 3 && held / real >= 0.8, `backtest on real history: ${held} of ${real
 // the "how soon do you need it" tabs really change the advice
 { const mk = f => { const h = []; for (let d = 60; d >= 0; d--) h.push([now - d * DAY, f(d)]); return h; }, bw = (h, pr, z) => A.buyWait(h, pr, null, now, null, z);
   const mid = mk(d => d > 20 ? 1000 : d > 5 ? 900 : 960);
-  ok(bw(mid, 940, "3d").verdict === "buy" && bw(mid, 940, "1w").verdict === "okay" && bw(mid, 940, "1m").verdict === "wait", "a fair price: fine in 2-3 days, fair for a week, wait if you have a month");
+  ok(bw(mid, 960, "3d").verdict === "buy" && bw(mid, 960, "1w").verdict === "okay" && bw(mid, 960, "1m").verdict === "wait", "a fair price: fine in 2-3 days, fair for a week, wait if you have a month");
+  ok(bw(mid, 940, "1m").verdict === "okay", "audit A2: 6% below its usual (median 1000) is never 'Wait', even with a month to spare");
   const low = mk(d => d > 5 ? 1000 : 900); ok(bw(low, 900, "3d").verdict === "buy" && bw(low, 900, "1m").verdict === "buy" && bw(low, 900, "1m").short !== bw(low, 900, "3d").short, "at the low it stays Buy, but the advice for a month says waiting will not beat it");
   const hi = mk(d => d > 10 ? 1000 : 1200); ok(new Set(["3d", "1w", "1m"].map(z => bw(hi, 1200, z).short)).size === 3 && bw(hi, 1200, "1m").alertAt === 1030, "a high price: three different messages, and a month offers an alert price");
   ok(bw(low, 900, "1m").reasons.some(r => /cheaper|last 90 days/.test(r)), "the reasons say how often it was cheaper"); }

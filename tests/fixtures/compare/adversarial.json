@@ -787,8 +787,8 @@
   "brand": "Jockey",
   "src": "Jockey Men's Cotton Vest Pack of 2",
   "cand": "Jockey Men's Cotton Vest Pack of 2",
-  "expect": "match",
-  "note": "same",
+  "expect": "none",
+  "note": "only brand and generic words in common (B3, 2026-11-26; was a match)",
   "origin": "synthetic"
  },
  {
@@ -850,8 +850,8 @@
   "brand": "Peter England",
   "src": "Peter England Men's Slim Fit Trousers Black",
   "cand": "Peter England Men's Slim Fit Trousers Navy",
-  "expect": "match",
-  "note": "colour",
+  "expect": "none",
+  "note": "only brand and generic words in common (B3, 2026-11-26; was a match)",
   "origin": "synthetic"
  },
  {

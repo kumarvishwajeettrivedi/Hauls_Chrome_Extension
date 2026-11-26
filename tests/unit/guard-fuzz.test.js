@@ -18,11 +18,10 @@ const pick = a => a[Math.floor(rnd() * a.length)], int = n => Math.floor(rnd() *
 // one valid example per message type: a new type without an example fails the coverage check below
 const P = { key: "amazon.in:B0TESTTEST1", site: "Amazon", url: "https://www.amazon.in/dp/B0TESTTEST1", title: "Thing", image: "https://m.media-amazon.com/i.jpg", price: 99, mrp: 120, src: "dom", seller: { name: "S", ships: "A", text: "t", href: "/sp" }, brand: "B", mpn: "M123" };
 const TPL = {
-  seen: { p: P }, pass: {}, nudge: { key: "k", act: "dismiss" }, track: { key: "k", target: 50 }, untrack: { key: "k" }, wish: { key: "k", on: true }, remove: { key: "k" }, "history-ref": { key: "k", days: 30, low: 10, high: 20 }, "trk-run": {},
-  urg: { key: "k", price: 99, cues: [{ kind: "stock", n: 3, secs: 60, gran: "m", text: "only 3 left" }] }, "offers-fk": { pid: "ABCDEFGHJK123456" }, "abg-run": {},
-  ahist: { key: "k", range: "1M", days: 30, points: [[1.7e12, 100], [1.71e12, 99]], current: 99, offer: null, highest: { price: 120, on: "1 Jan" } }, "ahist-tried": { key: "k" }, "ahist-health": { event: "read", reason: "x" },
+  seen: { p: P }, nudge: { key: "k", act: "dismiss" }, track: { key: "k", target: 50 }, untrack: { key: "k" }, wish: { key: "k", on: true }, remove: { key: "k" }, "history-ref": { key: "k", days: 30, low: 10, high: 20 }, "trk-run": {},
+  urg: { key: "k", price: 99, cues: [{ kind: "stock", n: 3, secs: 60, gran: "m", text: "only 3 left" }] }, "offers-fk": { pid: "ABCDEFGHJK123456" }, ahist: { key: "k", range: "1M", days: 30, points: [[1.7e12, 100], [1.71e12, 99]], current: 99, offer: null, highest: { price: 120, on: "1 Jan" } }, "ahist-tried": { key: "k" }, "ahist-health": { event: "read", reason: "x" },
   seller: { sid: "A1B2C3D4E5" }, offers: { asin: "B0TESTTES1" }, compare: { title: "boAt Airdopes 141", brand: "boAt", mpn: "A1", site: "Amazon", price: 700 }, grocery: { q: "milk", loc: { lat: 12, lon: 77, pin: "560001" }, more: true },
-  geocode: { pin: "560001" }, reverse: { lat: 12, lon: 77 }, iplocate: {}, whoami: {}, invalidate: { reason: "user-clear-cache" }, "forget-shared": {}, disableShopify: {}, "open-options": {}, account: {}, signin: {}, signout: { clear: true }, sync: {}, waitlist: {}, "delete-data": {}, "export-data": {}, enableShopify: {},
+  geocode: { pin: "560001" }, reverse: { lat: 12, lon: 77 }, iplocate: {}, whoami: {}, invalidate: { reason: "user-clear-cache" }, "forget-shared": {}, disableShopify: {}, "open-options": {}, account: {}, signin: {}, signout: { clear: true }, sync: {}, waitlist: {}, "delete-data": {}, "erase-local": {}, "export-data": {}, enableShopify: {},
   "t2-capture": { url: "https://x/y", method: "GET", status: 200, body: "{}", hdr: { a: "b" } }, "t2-status": {}, "t2-version": {}, "t2-connect": { store: "Zepto" }, "t2-disconnect": { store: "Zepto" }, "t2-test": { store: "Zepto" },
   contribute: { on: true }, toggle: { on: true }, "test-alert": {}, "profile-update": { name: "Ann", phone: "+919876543210", email_alerts: true },
 };
@@ -54,7 +53,7 @@ function check(m, sender, label) {
   assert.ok(Object.getPrototypeOf(m) === Object.prototype, "accepted a non-plain object: " + label);
   const schema = S[m.type];
   for (const k of Reflect.ownKeys(m)) assert.ok(k === "type" || k === "gesture" || (typeof k === "string" && Object.prototype.hasOwnProperty.call(schema, k)), "ACCEPTED UNKNOWN KEY " + String(k) + " for " + label);
-  if (m.type === "delete-data" || m.type === "export-data" || (m.type === "signout" && m.clear === true)) assert.ok(sender === SENDERS.ext, "destructive/export " + m.type + " accepted from a non-extension-page sender (gesture is sender-written): " + label);
+  if (m.type === "delete-data" || m.type === "erase-local" || m.type === "export-data" || (m.type === "signout" && m.clear === true)) assert.ok(sender === SENDERS.ext, "destructive/export " + m.type + " accepted from a non-extension-page sender (gesture is sender-written): " + label);
   if (ADMIN.has(m.type)) assert.ok(sender === SENDERS.ext, "ADMIN type " + m.type + " accepted from a non-extension-page sender: " + label);
   if (PRIVILEGED.has(m.type) && sender.tab && sender !== SENDERS.ext) assert.strictEqual(m.gesture, true, "PRIVILEGED type " + m.type + " accepted from a tab without a gesture: " + label);
   if (m.type === "t2-capture") assert.ok(sender.tab, "t2-capture accepted without a tab");

@@ -49,7 +49,7 @@ ok(C.CMP_STORES.Myntra.applies("Levi's Men's 511 Slim Fit Jeans") && !C.CMP_STOR
   { const r = C.cmpPick(idw, [{ title: "Apple 20W USB-C Power Adapter (White)", price: 3590, url: "https://c" }], 1499); ok(r && r.confidence === "Likely", "right product at 2.4x the price is Likely, never Exact"); }
   { const r = C.cmpPick(idw, [{ title: "Apple 20W USB-C Power Adapter (White)", price: 1349, url: "https://d" }], 1499); ok(r && r.confidence === "Exact", "right product at a normal price stays Exact"); }
   const csrc = require("fs").readFileSync(require("path").join(__dirname, "../../extension/content.js"), "utf8");
-  ok(csrc.includes('"Same product" : "Likely the same"') && csrc.includes('x.confidence === "Exact"'), "card strings and the Exact-only summary are untouched"); }
+  ok(csrc.includes('"Check before buying"') && csrc.includes('"Cheapest confirmed match"') && csrc.includes('x.confidence === "Exact"'), "unconfirmed rows are labelled and only confirmed ones can be the answer"); }
 // ---- query: ordered, de-junked, and the quick links use the very same builder ----
 { const q = (t, b, m) => C.cmpQuery(t, b, m), Q = {
     "Apple iPhone 16 128 GB: 5G Mobile Phone with Camera Control": ["Apple", "apple iphone 16 128gb"], "Samsung Galaxy M35 5G (Moonlight Blue, 8GB RAM, 128GB Storage) | Corning Gorilla Glass Victus+ | 6000 mAh Battery": ["Samsung", "samsung galaxy m35 128gb"],
@@ -88,7 +88,7 @@ ok(C.CMP_STORES.Myntra.applies("Levi's Men's 511 Slim Fit Jeans") && !C.CMP_STOR
   ok(calls === 3 && r.failed.join() === "Reliance Digital" && r.why["Reliance Digital"] === "blocked" && r.results.length === 1 && r.results[0].store === "Flipkart" && r.results[0].price === 766, "find from Amazon: " + JSON.stringify(r));
   ok(Object.keys(ent()).sort().join() === ["Flipkart", "Myntra"].map(x => x + "|" + C.cmpQuery(AMZ_TITLE, "boAt")).join(), "only the stores that answered are persisted: " + Object.keys(ent()));
   r = await C.cmpFind({ title: AMZ_TITLE, brand: "boAt", site: "Amazon", price: 766 }, f, 2000); ok(calls === 4, "answered stores served from the persisted cache, failed store retried: " + calls);
-  r = await C.cmpFind({ title: AMZ_TITLE, brand: "boAt", site: "Amazon", price: 766 }, f, 2000 + 16 * 60e3); ok(calls === 7, "the cache expires after 15 minutes: " + calls);
+  r = await C.cmpFind({ title: AMZ_TITLE, brand: "boAt", site: "Amazon", price: 766 }, f, 2000 + 121 * 60e3); ok(calls === 7, "the cache expires after 2 hours: " + calls);
   r = await C.cmpFind({ title: "", brand: "x", site: "Amazon", price: 1 }, f, 3000); ok(r.results.length === 0, "empty title");
   calls = 0; r = await C.cmpFind({ title: "Philips Air Fryer HD9200/90", brand: "", site: "Amazon", price: 5000 }, f, 3000); ok(calls === 0 && !r.results.length && !r.failed.length, "no brand and not a book: nothing to confirm, no request is made");
   // soft blocks: the store must show as failed (not as "0 results") and must not be cached. SYNTHETIC bodies: the real Akamai page was not saved.
@@ -110,5 +110,24 @@ ok(C.CMP_STORES.Myntra.applies("Levi's Men's 511 Slim Fit Jeans") && !C.CMP_STOR
   const slow = (u, o) => new Promise((_, rej) => o.signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))));
   wipe(); const t0 = Date.now(); r = await C.cmpFind({ title: AMZ_TITLE, brand: "boAt", site: "Flipkart", price: 766 }, slow, 5000);
   ok(r.failed.length === 3 && r.why.Amazon === "timeout" && Date.now() - t0 < 7500, "slow stores time out after ~6 s and are reported (" + (Date.now() - t0) + "ms)");
+  { // misses seen on live pages, 2026-11-25
+    const tee = "Levis Men Soft Pure Cotton Round Neck Half Sleeve Tshirt", id = C.cmpIdentity(tee, "Levis");
+    ok(C.cmpClosest(id, [{ title: "LEVI'S 028 Premium Soft Cotton Woven Mid Rise with Side Pocket Solid Men Boxer", price: 599, url: "https://x" }], 389) === null, "a boxer is never 'closest' to a T-shirt");
+    ok(C.cmpIdentity("boAt 2026 Launch Airdopes 141, Up to 50 Hours Playtime", "boAt").toks.join(" ") === "boat airdopes 141", "'2026 Launch' is not part of the model: " + C.cmpIdentity("boAt 2026 Launch Airdopes 141, Up to 50 Hours Playtime", "boAt").toks.join(" "));
+    const steps = [], r2 = await C.cmpFind({ title: "boAt Airdopes 141", brand: "boAt", site: "Amazon", price: 1199 }, async () => ({ ok: true, text: async () => "<html>x</html>" }), 9e12, (d, t) => steps.push(d + "/" + t));
+    ok(steps.length === r2.checked && steps.at(-1) === `${r2.checked}/${r2.checked}`, "progress is reported once per store: " + steps); }
+  { // brands' own websites: the page brand picks one verified site; Shopify's search is parsed; sold-out and off-site rows are dropped
+    const BR = require("../../extension/brands.js").BRANDS; global.BRANDS = BR;
+    ok(BR.length >= 250 && BR.filter(b => b.search).length >= 130 && new Set(BR.map(b => b.name)).size === BR.length && BR.every(b => /^[a-z0-9.-]+$/.test(b.host)), "brand list: " + BR.length);
+    ok(C.cmpBrandOf("boAt").host === "www.boat-lifestyle.com" && C.cmpBrandOf("Levi's").name === "Levi's" && C.cmpBrandOf("The Derma Co").name === "The Derma Co" && !C.cmpBrandOf("Zzyzx") && !C.cmpBrandOf(""), "brand lookup");
+    const body = JSON.stringify({ resources: { results: { products: [{ title: "boAt Airdopes 141", price: "999.00", url: "/products/a?_pos=1", available: true }, { title: "sold out", price: "1", url: "/products/b", available: false }, { title: "elsewhere", price: "5.00", url: "https://evil.example/x" }] } } });
+    const rows = C.cmpParseShopify(body, "www.boat-lifestyle.com", "boAt"); ok(rows.length === 1 && rows[0].price === 999 && rows[0].url === "https://www.boat-lifestyle.com/products/a", "shopify rows: " + JSON.stringify(rows));
+    ok(C.cmpParseShopify("<html>", "x.com", "x").length === 0, "garbage");
+    let asked = []; const f = async (u, o) => { asked.push([u, o.credentials]); return { ok: true, text: async () => /suggest/.test(u) ? body : "<html>x</html>" }; };
+    global.chrome = { permissions: { contains: async () => false } }; let r3 = await C.cmpFind({ title: "boAt Airdopes 141", brand: "boAt", site: "Amazon", price: 1199 }, f, 8e12);
+    ok(r3.official.status === "needs-permission" && !asked.some(a => /boat-lifestyle/.test(a[0])) && r3.peers.length === 4, "without permission the brand site is never contacted: " + JSON.stringify(r3.official));
+    asked = []; global.chrome = { permissions: { contains: async () => true } }; r3 = await C.cmpFind({ title: "boAt Airdopes 141", brand: "boAt", site: "Amazon", price: 1199 }, f, 9e12 + 1);
+    const hit = asked.find(a => /boat-lifestyle/.test(a[0])); ok(hit && hit[1] === "omit" && r3.results.some(x => x.store === "boAt website" && x.price === 999), "brand site asked without cookies and its row shown: " + JSON.stringify(r3.results));
+    asked = []; r3 = await C.cmpFind({ title: "boAt Airdopes 141", brand: "boAt", site: "boat-lifestyle.com", price: 999 }, f, 9e12 + 2); ok(r3.official === null && !asked.some(a => /boat-lifestyle/.test(a[0])), "never compares a brand site with itself"); delete global.chrome; delete global.BRANDS; }
   console.log(`compare: ${n} passed, 0 failed`);
 })().catch(e => { console.error(e); process.exit(1); });
