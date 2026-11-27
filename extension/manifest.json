@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "HAULS – Don't Buy Blind",
-  "version": "1.23.0",
+  "version": "1.23.1",
   "homepage_url": "https://hauls.in/",
-  "description": "Price history, buy-or-wait verdicts and alerts for Amazon, Flipkart, Myntra, Blinkit and more.",
+  "description": "Price history, buy-or-wait answers, price-drop alerts and price comparison for shopping in India.",
   "permissions": [
     "alarms",
     "notifications",
